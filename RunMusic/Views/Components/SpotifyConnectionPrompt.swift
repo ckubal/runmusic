@@ -125,33 +125,6 @@ struct SpotifyConnectionPrompt: View {
     }
 }
 
-// MARK: - Convenience View Modifiers
-
-struct SpotifyConnectionBanner: View {
-    let context: SpotifyConnectionPrompt.SpotifyPromptContext
-    @StateObject private var spotifyService = SpotifyService.shared
-    @State private var isVisible = true
-    
-    var body: some View {
-        if !spotifyService.isAuthenticated && isVisible {
-            SpotifyConnectionPrompt(
-                context: context,
-                onConnect: {
-                    if let authURL = spotifyService.authURL {
-                        UIApplication.shared.open(authURL)
-                    }
-                },
-                onDismiss: {
-                    withAnimation {
-                        isVisible = false
-                    }
-                }
-            )
-            .transition(.move(edge: .top).combined(with: .opacity))
-        }
-    }
-}
-
 // MARK: - Usage Examples & Preview
 
 #Preview("Album Art Context") {

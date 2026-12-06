@@ -5,8 +5,12 @@ import BackgroundTasks
 
 @main
 struct RunMusicApp: App {
-    @StateObject private var authViewModel = AuthViewModel()
-    @StateObject private var legacyAuthService = FirebaseAuthService.shared // Keep for transition
+    @StateObject private var authViewModel: AuthViewModel = {
+        let instance = AuthViewModel()
+        // Set the shared instance so services can access it
+        AuthViewModel._sharedInstance = instance
+        return instance
+    }()
     @StateObject private var backgroundSync = SpotifyBackgroundSync.shared
     
     init() {
@@ -41,7 +45,6 @@ struct RunMusicApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(authViewModel)
-                .environmentObject(legacyAuthService) // Keep for transition
                 .onOpenURL { url in
                     GIDSignIn.sharedInstance.handle(url)
                 }

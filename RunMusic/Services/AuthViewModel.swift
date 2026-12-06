@@ -28,14 +28,34 @@ enum AuthSheetState: Equatable {
 
 @MainActor
 class AuthViewModel: NSObject, ObservableObject {
+    // Shared instance for services that need access (like SpotifyService, StravaService)
+    // Note: This should primarily be used via @EnvironmentObject in views
+    static var shared: AuthViewModel {
+        if _sharedInstance == nil {
+            _sharedInstance = AuthViewModel()
+        }
+        return _sharedInstance!
+    }
+    static var _sharedInstance: AuthViewModel?
+    
     // MARK: - Published Properties
     @Published var authState: AuthenticationState = .initial
     @Published var errorMessage: String? = nil
     @Published var showingAuthSheet = false
     @Published var authSheetState: AuthSheetState = .idle
+    @Published var isLoading = false
     
     @Published private(set) var isUserPermanentlyAuthenticated: Bool = false
     @Published private(set) var userProfile: UserProfile? = nil
+    
+    // Compatibility properties for FirebaseAuthService migration
+    var isAuthenticated: Bool {
+        authState == .authenticated && isUserPermanentlyAuthenticated
+    }
+    
+    var currentUser: User? {
+        Auth.auth().currentUser
+    }
     
     // MARK: - Private Properties
     private var authStateHandler: AuthStateDidChangeListenerHandle?
@@ -126,6 +146,11 @@ class AuthViewModel: NSObject, ObservableObject {
         } catch { 
             self.errorMessage = "Error signing out." 
         }
+    }
+    
+    // Alias for compatibility with FirebaseAuthService
+    func signOut() async {
+        logOut()
     }
     
     // MARK: - Enhanced Sign-In Logic (from Captune Creator)
@@ -342,7 +367,7 @@ class AuthViewModel: NSObject, ObservableObject {
     
     // MARK: - Service Token Sync
     
-    private func syncServiceTokens() async {
+    func syncServiceTokens() async {
         guard let user = Auth.auth().currentUser, !user.isAnonymous else {
             os_log(.debug, "No permanent user for token sync")
             return
@@ -357,6 +382,11 @@ class AuthViewModel: NSObject, ObservableObject {
             
             group.addTask {
                 await StravaService.shared.syncWithFirebase()
+            }
+            
+            // CRITICAL FIX: Also upload any local tokens that weren't uploaded before
+            group.addTask {
+                await StravaService.shared.uploadLocalTokensIfFirebaseAvailable()
             }
         }
         
@@ -389,6 +419,25 @@ class AuthViewModel: NSObject, ObservableObject {
         ))
         
         os_log(.info, "Username updated successfully: @%{public}s", username)
+        
+        // Reload user profile to reflect changes (listener will update automatically, but this ensures immediate update)
+        await loadUserProfile(userId: user.uid)
+    }
+    
+    // MARK: - User Profile Loading (for compatibility)
+    
+    func loadUserProfile(userId: String) async {
+        do {
+            let profile = try await FirestoreService.shared.getUserProfile(userId: userId)
+            await MainActor.run {
+                self.userProfile = profile
+            }
+        } catch {
+            os_log(.error, "Failed to load user profile: %{public}s", error.localizedDescription)
+            await MainActor.run {
+                self.userProfile = nil
+            }
+        }
     }
     
     // MARK: - Apple Sign-In Nonce Generation

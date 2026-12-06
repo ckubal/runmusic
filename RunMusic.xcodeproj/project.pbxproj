@@ -11,6 +11,12 @@
 		2A0003 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0004 /* ContentView.swift */; };
 		2A0005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A0006 /* Assets.xcassets */; };
 		2A0007 /* Preview Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 2A0008 /* Preview Assets.xcassets */; };
+		30D8554218784454AE665994 /* RunCardStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4A16A8B2A54996BC84E366 /* RunCardStackView.swift */; };
+		851B00032EDA941700E561E5 /*   RunCanvasDestinationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851B00022EDA941300E561E5 /*   RunCanvasDestinationView.swift */; };
+		851B00052EDA942500E561E5 /* BannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851B00042EDA942300E561E5 /* BannerView.swift */; };
+		851B00072EDA942F00E561E5 /* LoginPromptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851B00062EDA942C00E561E5 /* LoginPromptView.swift */; };
+		851B00092EDA943800E561E5 /* SpotifyConnectionBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851B00082EDA943800E561E5 /* SpotifyConnectionBanner.swift */; };
+		851B000E2EDA949B00E561E5 /* RunCardStackViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851B000D2EDA949900E561E5 /* RunCardStackViewModel.swift */; };
 		85426ACD2E42D263002D40B0 /* SubscriptionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85426ACC2E42D262002D40B0 /* SubscriptionService.swift */; };
 		85426ACF2E42D272002D40B0 /* SpotifyImportProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85426ACE2E42D272002D40B0 /* SpotifyImportProgress.swift */; };
 		85426AD12E42D28D002D40B0 /* TokenEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85426AD02E42D28D002D40B0 /* TokenEncryption.swift */; };
@@ -63,9 +69,10 @@
 		8579CBE92E4A632600AD9E71 /* SpotifyImportProgressView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8579CBE62E4A632600AD9E71 /* SpotifyImportProgressView.swift */; };
 		8579CBEB2E4A636E00AD9E71 /* PreviewRunHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8579CBEA2E4A636E00AD9E71 /* PreviewRunHistoryView.swift */; };
 		8579CBEE2E4A675D00AD9E71 /* FirebaseFunctions in Frameworks */ = {isa = PBXBuildFile; productRef = 8579CBED2E4A675D00AD9E71 /* FirebaseFunctions */; };
+		857B3F262EDE3D5200325EAC /* ServiceProtocols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857B3F252EDE3D5200325EAC /* ServiceProtocols.swift */; };
+		857B3F282EDE415D00325EAC /* RunCanvasDestinationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 857B3F272EDE415D00325EAC /* RunCanvasDestinationView.swift */; };
 		8588DB3E2E4A725400DA2444 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = 8588DB3D2E4A725400DA2444 /* Lottie */; };
 		8588DB402E4A75EC00DA2444 /* runner.json in Resources */ = {isa = PBXBuildFile; fileRef = 8588DB3F2E4A75EC00DA2444 /* runner.json */; };
-		8588DB422E4A7DAD00DA2444 /* UserPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8588DB412E4A7DAD00DA2444 /* UserPreferences.swift */; };
 		8588DB9D2E4DC09400DA2444 /* NewRunDetectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8588DB9B2E4DC09400DA2444 /* NewRunDetectionService.swift */; };
 		8588DB9E2E4DC09400DA2444 /* PushNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8588DB9C2E4DC09400DA2444 /* PushNotificationService.swift */; };
 		8588DBA02E4FF06600DA2444 /* WeatherService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8588DB9F2E4FF06500DA2444 /* WeatherService.swift */; };
@@ -84,11 +91,10 @@
 		85D50FEF2E3872AD0032D16D /* RoutePathView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D50FE22E3872AD0032D16D /* RoutePathView.swift */; };
 		85D50FF02E3872AD0032D16D /* ShareableCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D50FE52E3872AD0032D16D /* ShareableCardView.swift */; };
 		85D50FF12E3872AD0032D16D /* StravaService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D50FDF2E3872AD0032D16D /* StravaService.swift */; };
+		A8CF4E870368407AB51EA07E /* RunCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59AE15DA186740FA878F5B3D /* RunCardView.swift */; };
 		AD30C6F187D445318E8F1F4C /* CanvasAsset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57F2CDA0BC8C4942BAFBEDDA /* CanvasAsset.swift */; };
 		E19F98FFBD4C4A4BA8D0C867 /* EnhancedAssetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C73F3044F0143F18C901E1B /* EnhancedAssetView.swift */; };
-		30D8554218784454AE665994 /* RunCardStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4A16A8B2A54996BC84E366 /* RunCardStackView.swift */; };
-		A8CF4E870368407AB51EA07E /* RunCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59AE15DA186740FA878F5B3D /* RunCardView.swift */; };
-	/* End PBXBuildFile section */
+/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		2A0002 /* RunMusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunMusicApp.swift; sourceTree = "<group>"; };
@@ -96,6 +102,16 @@
 		2A0006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2A0008 /* Preview Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = "Preview Assets.xcassets"; sourceTree = "<group>"; };
 		2A0009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		3C73F3044F0143F18C901E1B /* EnhancedAssetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnhancedAssetView.swift; sourceTree = "<group>"; };
+		57F2CDA0BC8C4942BAFBEDDA /* CanvasAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasAsset.swift; sourceTree = "<group>"; };
+		59AE15DA186740FA878F5B3D /* RunCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunCardView.swift; sourceTree = "<group>"; };
+		5A4A16A8B2A54996BC84E366 /* RunCardStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunCardStackView.swift; sourceTree = "<group>"; };
+		851B00022EDA941300E561E5 /*   RunCanvasDestinationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "  RunCanvasDestinationView.swift"; sourceTree = "<group>"; };
+		851B00042EDA942300E561E5 /* BannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BannerView.swift; sourceTree = "<group>"; };
+		851B00062EDA942C00E561E5 /* LoginPromptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginPromptView.swift; sourceTree = "<group>"; };
+		851B00082EDA943800E561E5 /* SpotifyConnectionBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyConnectionBanner.swift; sourceTree = "<group>"; };
+		851B000D2EDA949900E561E5 /* RunCardStackViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunCardStackViewModel.swift; sourceTree = "<group>"; };
+		851BFFFF2EDA91A200E561E5 /* Untitled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Untitled.swift; sourceTree = "<group>"; };
 		85426ACC2E42D262002D40B0 /* SubscriptionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionService.swift; sourceTree = "<group>"; };
 		85426ACE2E42D272002D40B0 /* SpotifyImportProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImportProgress.swift; sourceTree = "<group>"; };
 		85426AD02E42D28D002D40B0 /* TokenEncryption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenEncryption.swift; sourceTree = "<group>"; };
@@ -146,8 +162,10 @@
 		8579CBE52E4A632600AD9E71 /* ShareableTrackRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareableTrackRow.swift; sourceTree = "<group>"; };
 		8579CBE62E4A632600AD9E71 /* SpotifyImportProgressView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImportProgressView.swift; sourceTree = "<group>"; };
 		8579CBEA2E4A636E00AD9E71 /* PreviewRunHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewRunHistoryView.swift; sourceTree = "<group>"; };
+		857B3F242EDE3D0B00325EAC /* Untitled.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Untitled.swift; sourceTree = "<group>"; };
+		857B3F252EDE3D5200325EAC /* ServiceProtocols.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceProtocols.swift; sourceTree = "<group>"; };
+		857B3F272EDE415D00325EAC /* RunCanvasDestinationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunCanvasDestinationView.swift; sourceTree = "<group>"; };
 		8588DB3F2E4A75EC00DA2444 /* runner.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = runner.json; sourceTree = "<group>"; };
-		8588DB412E4A7DAD00DA2444 /* UserPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserPreferences.swift; sourceTree = "<group>"; };
 		8588DB9B2E4DC09400DA2444 /* NewRunDetectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewRunDetectionService.swift; sourceTree = "<group>"; };
 		8588DB9C2E4DC09400DA2444 /* PushNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationService.swift; sourceTree = "<group>"; };
 		8588DB9F2E4FF06500DA2444 /* WeatherService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherService.swift; sourceTree = "<group>"; };
@@ -166,11 +184,7 @@
 		85D50FE32E3872AD0032D16D /* RunDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunDetailView.swift; sourceTree = "<group>"; };
 		85D50FE42E3872AD0032D16D /* RunHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunHistoryView.swift; sourceTree = "<group>"; };
 		85D50FE52E3872AD0032D16D /* ShareableCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareableCardView.swift; sourceTree = "<group>"; };
-		57F2CDA0BC8C4942BAFBEDDA /* CanvasAsset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CanvasAsset.swift"; sourceTree = "<group>"; };
-		3C73F3044F0143F18C901E1B /* EnhancedAssetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EnhancedAssetView.swift"; sourceTree = "<group>"; };
-		5A4A16A8B2A54996BC84E366 /* RunCardStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RunCardStackView.swift"; sourceTree = "<group>"; };
-		59AE15DA186740FA878F5B3D /* RunCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RunCardView.swift"; sourceTree = "<group>"; };
-	/* End PBXFileReference section */
+/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		2A000F /* Frameworks */ = {
@@ -223,9 +237,21 @@
 			path = "Preview Content";
 			sourceTree = "<group>";
 		};
+		851B000C2EDA949500E561E5 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				851B000D2EDA949900E561E5 /* RunCardStackViewModel.swift */,
+			);
+			path = ViewModels;
+			sourceTree = "<group>";
+		};
 		85580D542E3D6541002616E9 /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				851B00082EDA943800E561E5 /* SpotifyConnectionBanner.swift */,
+				851B00062EDA942C00E561E5 /* LoginPromptView.swift */,
+				851B00042EDA942300E561E5 /* BannerView.swift */,
+				851BFFFF2EDA91A200E561E5 /* Untitled.swift */,
 				8579CB772E4544C400AD9E71 /* AnimatedButton.swift */,
 				85580D5E2E3D9CBC002616E9 /* AnimatedRoutePathView.swift */,
 				85580D5F2E3D9CBC002616E9 /* AnimatedRunCardView.swift */,
@@ -260,6 +286,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		85D50FC02E3872AD0032D16D /* Canvas */ = {
+			isa = PBXGroup;
+			children = (
+				3C73F3044F0143F18C901E1B /* EnhancedAssetView.swift */,
+			);
+			path = Canvas;
+			sourceTree = "<group>";
+		};
 		85D50FDC2E3872AD0032D16D /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -278,9 +312,11 @@
 		85D50FE02E3872AD0032D16D /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				857B3F242EDE3D0B00325EAC /* Untitled.swift */,
 				8578C9D92E4036E000E9DEAB /* AnimationEngine.swift */,
 				85D50FDD2E3872AD0032D16D /* DataConversionService.swift */,
 				859937062E40284800EA3469 /* FirebaseAuthService.swift */,
+				857B3F252EDE3D5200325EAC /* ServiceProtocols.swift */,
 				859937072E40284800EA3469 /* FirestoreService.swift */,
 				8579CB712E45448D00AD9E71 /* HapticFeedbackService.swift */,
 				8579CB6F2E44F61C00AD9E71 /* LocationAnalysisService.swift */,
@@ -296,7 +332,6 @@
 				856B1D122E39B7AE00341B62 /* UserPreferences.swift */,
 				8579CB8B2E47B4FE00AD9E71 /* CardExportService.swift */,
 				8579CBE22E4A62B800AD9E71 /* AuthViewModel.swift */,
-				8588DB412E4A7DAD00DA2444 /* UserPreferences.swift */,
 				8588DB9B2E4DC09400DA2444 /* NewRunDetectionService.swift */,
 				8588DB9C2E4DC09400DA2444 /* PushNotificationService.swift */,
 				8588DB9F2E4FF06500DA2444 /* WeatherService.swift */,
@@ -307,6 +342,8 @@
 		85D50FE62E3872AD0032D16D /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				851B000C2EDA949500E561E5 /* ViewModels */,
+				851B00022EDA941300E561E5 /*   RunCanvasDestinationView.swift */,
 				85D50FE12E3872AD0032D16D /* AuthenticationView.swift */,
 				85426AE02E440F04002D40B0 /* BackgroundImportProgressView.swift */,
 				85580D542E3D6541002616E9 /* Components */,
@@ -325,20 +362,12 @@
 				85D50FC02E3872AD0032D16D /* Canvas */,
 				5A4A16A8B2A54996BC84E366 /* RunCardStackView.swift */,
 				59AE15DA186740FA878F5B3D /* RunCardView.swift */,
+				857B3F272EDE415D00325EAC /* RunCanvasDestinationView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
 		};
-
-		85D50FC02E3872AD0032D16D /* Canvas */ = {
-			isa = PBXGroup;
-			children = (
-				3C73F3044F0143F18C901E1B /* EnhancedAssetView.swift */,
-			);
-			path = Canvas;
-			sourceTree = "<group>";
-		};
-	/* End PBXGroup section */
+/* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
 		2A0014 /* RunMusic */ = {
@@ -424,6 +453,8 @@
 			files = (
 				85580D682E3DB124002616E9 /* InstagramStyleTrackRow.swift in Sources */,
 				85580D692E3DB124002616E9 /* InteractiveAlbumArtView.swift in Sources */,
+				851B000E2EDA949B00E561E5 /* RunCardStackViewModel.swift in Sources */,
+				851B00052EDA942500E561E5 /* BannerView.swift in Sources */,
 				85426ACD2E42D263002D40B0 /* SubscriptionService.swift in Sources */,
 				8579CB822E4592D900AD9E71 /* AnimatedRouteView.swift in Sources */,
 				85426AD92E42DA0F002D40B0 /* RunningPersonLoader.swift in Sources */,
@@ -442,6 +473,8 @@
 				85D50FE82E3872AD0032D16D /* StravaModels.swift in Sources */,
 				85D50FE92E3872AD0032D16D /* AuthenticationView.swift in Sources */,
 				8579CB782E4544C400AD9E71 /* AnimatedButton.swift in Sources */,
+				851B00032EDA941700E561E5 /*   RunCanvasDestinationView.swift in Sources */,
+				857B3F282EDE415D00325EAC /* RunCanvasDestinationView.swift in Sources */,
 				8579CBE32E4A62B800AD9E71 /* AuthViewModel.swift in Sources */,
 				85426AE32E441212002D40B0 /* SampleDataService.swift in Sources */,
 				85D50FEA2E3872AD0032D16D /* SpotifyModels.swift in Sources */,
@@ -454,11 +487,13 @@
 				85426AE12E440F04002D40B0 /* BackgroundImportProgressView.swift in Sources */,
 				85D50FEE2E3872AD0032D16D /* RunHistoryView.swift in Sources */,
 				85580D5B2E3D9414002616E9 /* InteractiveShareableCardView.swift in Sources */,
+				851B00072EDA942F00E561E5 /* LoginPromptView.swift in Sources */,
 				85580D522E3D651E002616E9 /* PhotoService.swift in Sources */,
 				8579CB7A2E4544CE00AD9E71 /* RunningManLoader.swift in Sources */,
 				85426AD72E42D9FC002D40B0 /* AnimatedShareableCardView.swift in Sources */,
-				8588DB422E4A7DAD00DA2444 /* UserPreferences.swift in Sources */,
 				85D50FEF2E3872AD0032D16D /* RoutePathView.swift in Sources */,
+				851B00092EDA943800E561E5 /* SpotifyConnectionBanner.swift in Sources */,
+				857B3F262EDE3D5200325EAC /* ServiceProtocols.swift in Sources */,
 				856B1D112E38818800341B62 /* SettingsView.swift in Sources */,
 				85426ACF2E42D272002D40B0 /* SpotifyImportProgress.swift in Sources */,
 				8579CB722E45448D00AD9E71 /* HapticFeedbackService.swift in Sources */,
@@ -489,11 +524,11 @@
 				8579CB862E47B4BF00AD9E71 /* SpotifyConnectionPrompt.swift in Sources */,
 				8588DB9D2E4DC09400DA2444 /* NewRunDetectionService.swift in Sources */,
 				8588DB9E2E4DC09400DA2444 /* PushNotificationService.swift in Sources */,
-				2A0001 /* RunMusicApp.swift in Sources */,				AD30C6F187D445318E8F1F4C /* CanvasAsset.swift in Sources */,
+				2A0001 /* RunMusicApp.swift in Sources */,
+				AD30C6F187D445318E8F1F4C /* CanvasAsset.swift in Sources */,
 				E19F98FFBD4C4A4BA8D0C867 /* EnhancedAssetView.swift in Sources */,
 				30D8554218784454AE665994 /* RunCardStackView.swift in Sources */,
 				A8CF4E870368407AB51EA07E /* RunCardView.swift in Sources */,
-
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

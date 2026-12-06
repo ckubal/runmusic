@@ -31,7 +31,12 @@ class SpotifyService: ObservableObject {
     
     private var refreshToken: String?
     private var tokenExpiresAt: Date?
-    private let firebaseAuth = FirebaseAuthService.shared
+    // Use AuthViewModel instead of FirebaseAuthService (consolidated authentication)
+    @MainActor
+    private var authViewModel: AuthViewModel {
+        AuthViewModel.shared
+    }
+    private let tokenManager = TokenManager.shared
     
     private init() {
         loadStoredCredentials()
@@ -53,11 +58,8 @@ class SpotifyService: ObservableObject {
         userProfile = nil
         isAuthenticated = false
         
-        // Clear UserDefaults
-        UserDefaults.standard.removeObject(forKey: "spotify_access_token")
-        UserDefaults.standard.removeObject(forKey: "spotify_refresh_token")
-        UserDefaults.standard.removeObject(forKey: "spotify_expires_at")
-        UserDefaults.standard.synchronize()
+        // Clear UserDefaults via TokenManager
+        tokenManager.clearSpotifyTokensFromUserDefaults()
         
         print("✅ DEBUG: All Spotify auth state cleared")
     }
@@ -253,18 +255,44 @@ class SpotifyService: ObservableObject {
                 print("✅ All tracks have album art")
             }
             
+            // CRITICAL FIX: Filter by endTime (Spotify API only supports 'after', not 'before')
+            // Also add timezone-aware comparison with buffer for Hawaii/SF timezone issues
+            let buffer: TimeInterval = 5 * 60 // 5 minutes buffer for timezone/clock drift
+            let startTimeUTC = startTime.timeIntervalSince1970
+            let endTimeUTC = endTime.timeIntervalSince1970
+            
+            let filteredTracks = tracks.filter { track in
+                let trackTimeUTC = track.playedAt.timeIntervalSince1970
+                // Use timeIntervalSince1970 for reliable UTC comparison (not affected by device timezone)
+                // Add buffer to account for timezone differences (e.g., Hawaii vs San Francisco)
+                let isInRange = (trackTimeUTC >= startTimeUTC - buffer) && (trackTimeUTC <= endTimeUTC + buffer)
+                
+                if !isInRange {
+                    debugLog("⏰ TIMEZONE DEBUG: Track '\(track.name)' excluded from fetchRecentlyPlayed")
+                    debugLog("  - Run start (UTC): \(startTime)")
+                    debugLog("  - Run end (UTC): \(endTime)")
+                    debugLog("  - Track time (UTC): \(track.playedAt)")
+                    debugLog("  - Time diff from start: \(trackTimeUTC - startTimeUTC)s (\((trackTimeUTC - startTimeUTC)/60) min)")
+                    debugLog("  - Time diff from end: \(trackTimeUTC - endTimeUTC)s (\((trackTimeUTC - endTimeUTC)/60) min)")
+                }
+                
+                return isInRange
+            }
+            
+            print("🎵 Filtered \(filteredTracks.count)/\(tracks.count) tracks to run time window")
+            
             // Check if any tracks are missing album art and enrich if needed
-            let tracksNeedingEnrichment = tracks.filter { $0.albumImageURL == nil }
+            let tracksNeedingEnrichment = filteredTracks.filter { $0.albumImageURL == nil }
             if !tracksNeedingEnrichment.isEmpty {
                 print("⚠️ Found \(tracksNeedingEnrichment.count) recent tracks without album art - attempting enrichment...")
-                let enrichedTracks = await enrichRecentTracksWithAlbumArt(tracks)
+                let enrichedTracks = await enrichRecentTracksWithAlbumArt(filteredTracks)
                 // CRITICAL: Sort chronologically (oldest first) for correct listening sequence
                 return enrichedTracks.sorted { $0.playedAt < $1.playedAt }
             }
             
             // CRITICAL: Sort chronologically (oldest first) for correct listening sequence
             // Spotify API returns newest first, but we need oldest first for listening order
-            return tracks.sorted { $0.playedAt < $1.playedAt }
+            return filteredTracks.sorted { $0.playedAt < $1.playedAt }
         } catch {
             print("❌ SpotifyService: Failed to decode recently played: \(error)")
             throw SpotifyError.decodingError
@@ -680,7 +708,7 @@ class SpotifyService: ObservableObject {
         print("🎵 Fetching imported tracks for time range: \(startTime) to \(endTime)")
         
         // Use optimized date-range query from Firebase first
-        if let userId = await firebaseAuth.currentUser?.uid {
+        if let userId = await authViewModel.currentUser?.uid {
             print("☁️ Using optimized date-range query for user: \(userId)")
             do {
                 let tracks = try await FirestoreService.shared.getImportedSpotifyTracksForDateRange(
@@ -818,7 +846,7 @@ class SpotifyService: ObservableObject {
         }
         
         // Store in Firebase efficiently if we have authentication
-        if let userId = await firebaseAuth.currentUser?.uid {
+        if let userId = await authViewModel.currentUser?.uid {
             try await FirestoreService.shared.storeImportedSpotifyTracks(userId: userId, tracks: limitedTracks)
             print("✅ Stored \(limitedTracks.count) tracks in Firebase")
         } else {
@@ -1028,7 +1056,7 @@ class SpotifyService: ObservableObject {
         
         // Store updated tracks in Firebase and UserDefaults
         do {
-            if let userId = await firebaseAuth.currentUser?.uid {
+            if let userId = await authViewModel.currentUser?.uid {
                 try await FirestoreService.shared.updateImportedSpotifyTracks(userId: userId, tracks: updatedTracks)
                 print("☁️ Auto-enrichment: Updated \(successCount) tracks in Firebase")
             }
@@ -1111,7 +1139,7 @@ class SpotifyService: ObservableObject {
             var allTracks: [SpotifyTrack] = []
             
             // Try Firebase first if authenticated
-            if let userId = await firebaseAuth.currentUser?.uid {
+            if let userId = await authViewModel.currentUser?.uid {
                 print("☁️ Using Firebase storage for user: \(userId)")
                 allTracks = try await FirestoreService.shared.getImportedSpotifyTracks(userId: userId)
                 print("📊 Found \(allTracks.count) existing tracks in Firebase")
@@ -1141,7 +1169,7 @@ class SpotifyService: ObservableObject {
             }
             
             // Store tracks in Firebase or UserDefaults
-            if let userId = await firebaseAuth.currentUser?.uid {
+            if let userId = await authViewModel.currentUser?.uid {
                 try await FirestoreService.shared.storeImportedSpotifyTracks(userId: userId, tracks: limitedTracks)
                 print("☁️ Successfully stored \(limitedTracks.count) tracks in Firebase")
             } else {
@@ -1242,7 +1270,8 @@ class SpotifyService: ObservableObject {
     }
     
     func syncImportedTracksFromFirebase() async {
-        guard let userId = await firebaseAuth.currentUser?.uid else {
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else {
             print("📱 No Firebase user - cannot sync imported tracks")
             return
         }
@@ -1271,7 +1300,8 @@ class SpotifyService: ObservableObject {
     
     // CRITICAL FIX: Bidirectional sync to handle both directions
     func syncImportedTracksBidirectional() async {
-        guard let userId = await firebaseAuth.currentUser?.uid else {
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else {
             print("📱 No Firebase user - cannot sync imported tracks")
             return
         }
@@ -1331,7 +1361,8 @@ class SpotifyService: ObservableObject {
     // MARK: - Migration Utility
     
     func migrateLocalTracksToFirebase() async -> Bool {
-        guard let userId = await firebaseAuth.currentUser?.uid else {
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else {
             print("❌ No Firebase user - cannot migrate local tracks")
             return false
         }
@@ -1444,7 +1475,7 @@ class SpotifyService: ObservableObject {
         
         // Clear Firebase storage (if authenticated) - do this in background
         Task {
-            let userId = await MainActor.run { FirebaseAuthService.shared.currentUser?.uid }
+            let userId = await MainActor.run { AuthViewModel.shared.currentUser?.uid }
             if let userId = userId {
                 do {
                     try await FirestoreService.shared.clearUserTokens(userId: userId, service: "spotify")
@@ -1499,20 +1530,19 @@ class SpotifyService: ObservableObject {
             print("🔐   Preserving existing refresh token if available")
         }
         
-        UserDefaults.standard.set(authResponse.accessToken, forKey: "spotify_access_token")
-        if let refreshToken = authResponse.refreshToken {
-            UserDefaults.standard.set(refreshToken, forKey: "spotify_refresh_token")
-            print("✅   Stored refresh token to UserDefaults")
-        } else {
-            // CRITICAL: Don't overwrite existing refresh token if not provided
-            print("⚠️   No refresh token in response - preserving existing refresh token")
-        }
-        
+        // Use TokenManager for UserDefaults storage
         let expirationDate = Date().addingTimeInterval(TimeInterval(authResponse.expiresIn))
-        UserDefaults.standard.set(expirationDate, forKey: "spotify_expires_at")
+        let refreshTokenToStore = authResponse.refreshToken ?? self.refreshToken
+        let tokens = SpotifyTokens(
+            accessToken: authResponse.accessToken,
+            refreshToken: refreshTokenToStore,
+            expiresAt: expirationDate
+        )
+        tokenManager.storeSpotifyTokensToUserDefaults(tokens)
+        print("✅   Stored tokens to UserDefaults via TokenManager")
         print("✅   Stored expiration date: \(expirationDate)")
         
-        // Store to Firebase for cross-device sync
+        // Store to Firebase for cross-device sync (with encryption)
         storeCredentialsToFirebase(authResponse)
     }
     
@@ -1601,9 +1631,8 @@ class SpotifyService: ObservableObject {
             return accessToken != nil
         }
         
-        let now = Date()
-        let isExpired = now >= tokenExpiresAt
-        print("🔐 Token expired check: \(isExpired) (now: \(now), expires: \(tokenExpiresAt))")
+        let isExpired = tokenManager.isTokenExpired(expiresAt: tokenExpiresAt)
+        print("🔐 Token expired check: \(isExpired) (now: \(Date()), expires: \(tokenExpiresAt))")
         
         // If token is not expired, we're good
         if !isExpired {
@@ -1661,6 +1690,7 @@ class SpotifyService: ObservableObject {
                         // CRITICAL: Update token expiration time to prevent immediate re-expiry
                         self.tokenExpiresAt = Date().addingTimeInterval(TimeInterval(authResponse.expiresIn))
                         
+                        // Store credentials (includes TokenManager storage)
                         self.storeCredentials(authResponse)
                         print("✅ SpotifyService: Token refreshed successfully, expires at: \(self.tokenExpiresAt!)")
                     }
@@ -1753,7 +1783,8 @@ class SpotifyService: ObservableObject {
     // MARK: - Firebase Token Sync
     
     private func storeTokensToFirebase(accessToken: String, refreshToken: String?, expiresAt: Date) async {
-        guard let userId = await firebaseAuth.currentUser?.uid else {
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else {
             print("📱 SpotifyService: No Firebase user, skipping token sync")
             return
         }
@@ -1785,7 +1816,8 @@ class SpotifyService: ObservableObject {
     }
     
     private func loadTokensFromFirebase() async -> Bool {
-        guard let userId = await firebaseAuth.currentUser?.uid else {
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else {
             print("📱 SpotifyService: No Firebase user, skipping token load")
             return false
         }
@@ -1976,7 +2008,8 @@ class SpotifyService: ObservableObject {
     }
     
     private func clearTokensFromFirebase() async {
-        guard let userId = await firebaseAuth.currentUser?.uid else { return }
+        let userId = await MainActor.run { authViewModel.currentUser?.uid }
+        guard let userId = userId else { return }
         
         do {
             try await FirestoreService.shared.deleteToken(userId: userId, service: "spotify")

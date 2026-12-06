@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct UsernameSelectionView: View {
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
+    @EnvironmentObject private var authViewModel: AuthViewModel
     @State private var username = ""
     @State private var isAvailable: Bool? = nil
     @State private var validationError: String? = nil
@@ -286,7 +286,7 @@ struct UsernameSelectionView: View {
     
     @MainActor
     private func reserveUsername() async {
-        guard let userId = firebaseAuth.currentUser?.uid else {
+        guard let userId = authViewModel.currentUser?.uid else {
             errorMessage = "Authentication required"
             showError = true
             return
@@ -300,13 +300,13 @@ struct UsernameSelectionView: View {
                 try await FirestoreService.shared.confirmUsernameReservation(username, for: userId)
                 
                 // Update the user profile with the username
-                try await firebaseAuth.updateUsername(username)
+                try await authViewModel.updateUsername(username)
                 
                 // Add a small delay to ensure the profile update is complete
                 try await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                 
                 // Force reload the user profile to ensure the UI detects the change
-                await firebaseAuth.loadUserProfile(userId: userId)
+                await authViewModel.loadUserProfile(userId: userId)
                 
                 print("✅ Username reservation complete, profile reloaded")
                 onComplete(username)

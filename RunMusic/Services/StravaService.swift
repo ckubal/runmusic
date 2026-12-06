@@ -16,6 +16,7 @@ class StravaService: ObservableObject {
     
     private var refreshToken: String?
     private var tokenExpiresAt: Date?
+    private let tokenManager = TokenManager.shared
     
     private init() {
         loadStoredCredentials()
@@ -430,8 +431,8 @@ class StravaService: ObservableObject {
     // MARK: - Token Management
     
     private func ensureValidAccessToken() async throws {
-        // Check if token is expired
-        if let expiresAt = tokenExpiresAt, Date() >= expiresAt {
+        // Check if token is expired using TokenManager
+        if let expiresAt = tokenExpiresAt, tokenManager.isTokenExpired(expiresAt: expiresAt) {
             print("🔄 StravaService: Access token expired, refreshing...")
             try await refreshAccessToken()
         } else if accessToken != nil {
@@ -485,10 +486,13 @@ class StravaService: ObservableObject {
                     self.refreshToken = tokenResponse.refreshToken
                     self.tokenExpiresAt = Date(timeIntervalSince1970: TimeInterval(tokenResponse.expiresAt))
                     
-                    // Store the refreshed tokens
-                    UserDefaults.standard.set(tokenResponse.accessToken, forKey: "strava_access_token")
-                    UserDefaults.standard.set(tokenResponse.refreshToken, forKey: "strava_refresh_token")
-                    UserDefaults.standard.set(self.tokenExpiresAt, forKey: "strava_expires_at")
+                    // Store the refreshed tokens via TokenManager
+                    let tokens = StravaTokens(
+                        accessToken: tokenResponse.accessToken,
+                        refreshToken: tokenResponse.refreshToken,
+                        expiresAt: self.tokenExpiresAt!
+                    )
+                    self.tokenManager.storeStravaTokensToUserDefaults(tokens)
                     
                     print("✅ StravaService: Successfully refreshed access token, expires at: \(self.tokenExpiresAt!)")
                 }
@@ -529,20 +533,25 @@ class StravaService: ObservableObject {
     }
     
     private func storeCredentials(_ authResponse: StravaAuthResponse) {
-        UserDefaults.standard.set(authResponse.accessToken, forKey: "strava_access_token")
-        UserDefaults.standard.set(authResponse.refreshToken, forKey: "strava_refresh_token")
-        
         // expiresAt is a Unix timestamp, convert to Date
         let expirationDate = Date(timeIntervalSince1970: TimeInterval(authResponse.expiresAt))
-        UserDefaults.standard.set(expirationDate, forKey: "strava_expires_at")
         
+        // Use TokenManager for UserDefaults storage
+        let tokens = StravaTokens(
+            accessToken: authResponse.accessToken,
+            refreshToken: authResponse.refreshToken,
+            expiresAt: expirationDate
+        )
+        tokenManager.storeStravaTokensToUserDefaults(tokens)
+        
+        // Store athlete data separately (not part of token model)
         if let athleteData = try? JSONEncoder().encode(authResponse.athlete) {
             UserDefaults.standard.set(athleteData, forKey: "strava_athlete")
         }
         
-        print("💾 StravaService: Stored credentials, expires at: \(expirationDate)")
+        print("💾 StravaService: Stored credentials via TokenManager, expires at: \(expirationDate)")
         
-        // Store to Firebase for cross-device sync
+        // Store to Firebase for cross-device sync (with encryption)
         storeCredentialsToFirebase(authResponse)
     }
     
@@ -560,17 +569,15 @@ class StravaService: ObservableObject {
     func uploadLocalTokensIfFirebaseAvailable() async {
         // Only proceed if we have local tokens but Firebase user is now available
         guard Auth.auth().currentUser != nil,
-              let localAccessToken = UserDefaults.standard.string(forKey: "strava_access_token"),
-              let localRefreshToken = UserDefaults.standard.string(forKey: "strava_refresh_token"),
-              let localExpiresAt = UserDefaults.standard.object(forKey: "strava_expires_at") as? Date else {
+              let tokens = tokenManager.loadStravaTokensFromUserDefaults() else {
             return
         }
         
         print("🔄 StravaService: Firebase user detected, uploading local tokens...")
         await storeTokensToFirebase(
-            accessToken: localAccessToken,
-            refreshToken: localRefreshToken,
-            expiresAt: localExpiresAt
+            accessToken: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+            expiresAt: tokens.expiresAt
         )
         print("✅ StravaService: Local tokens uploaded to Firebase")
     }
@@ -578,10 +585,14 @@ class StravaService: ObservableObject {
     private func loadStoredCredentials() {
         print("🔍 StravaService: Loading stored credentials...")
         
-        accessToken = UserDefaults.standard.string(forKey: "strava_access_token")
-        refreshToken = UserDefaults.standard.string(forKey: "strava_refresh_token")
-        tokenExpiresAt = UserDefaults.standard.object(forKey: "strava_expires_at") as? Date
+        // Use TokenManager to load from UserDefaults
+        if let tokens = tokenManager.loadStravaTokensFromUserDefaults() {
+            accessToken = tokens.accessToken
+            refreshToken = tokens.refreshToken
+            tokenExpiresAt = tokens.expiresAt
+        }
         
+        // Load athlete data separately (not part of token model)
         if let athleteData = UserDefaults.standard.data(forKey: "strava_athlete"),
            let storedAthlete = try? JSONDecoder().decode(StravaAthlete.self, from: athleteData) {
             athlete = storedAthlete
@@ -592,8 +603,8 @@ class StravaService: ObservableObject {
         print("  - Refresh token exists: \(refreshToken != nil)")
         print("  - Athlete data exists: \(athlete != nil)")
         
-        // Check if token is expired
-        if let expiresAt = tokenExpiresAt, Date() >= expiresAt {
+        // Check if token is expired using TokenManager
+        if let expiresAt = tokenExpiresAt, tokenManager.isTokenExpired(expiresAt: expiresAt) {
             print("⚠️ StravaService: Stored token is expired, will need refresh")
             // Don't set isAuthenticated to false here - we'll try to refresh when needed
         }
@@ -619,9 +630,9 @@ class StravaService: ObservableObject {
     }
     
     private func clearStoredCredentials() {
-        UserDefaults.standard.removeObject(forKey: "strava_access_token")
-        UserDefaults.standard.removeObject(forKey: "strava_refresh_token")
-        UserDefaults.standard.removeObject(forKey: "strava_expires_at")
+        // Use TokenManager to clear tokens
+        tokenManager.clearStravaTokensFromUserDefaults()
+        // Clear athlete data separately
         UserDefaults.standard.removeObject(forKey: "strava_athlete")
         print("🗑️ StravaService: Cleared stored credentials")
         
@@ -777,11 +788,14 @@ class StravaService: ObservableObject {
                 self.isAuthenticated = true
             }
             
-            // Store locally as backup
-            UserDefaults.standard.set(tokens.accessToken, forKey: "strava_access_token")
-            UserDefaults.standard.set(tokens.refreshToken ?? "", forKey: "strava_refresh_token")
+            // Store locally as backup via TokenManager
             if let expiresAt = tokens.expiresAt {
-                UserDefaults.standard.set(expiresAt, forKey: "strava_expires_at")
+                let stravaTokens = StravaTokens(
+                    accessToken: tokens.accessToken,
+                    refreshToken: tokens.refreshToken ?? "",
+                    expiresAt: expiresAt
+                )
+                tokenManager.storeStravaTokensToUserDefaults(stravaTokens)
             }
             
             // Try to load athlete data from UserDefaults if available
@@ -949,15 +963,12 @@ class StravaService: ObservableObject {
         print("📱 StravaService: No tokens found in Firebase, checking local tokens...")
         
         // If no Firebase tokens but we have local tokens, upload to Firebase
-        if let localAccessToken = UserDefaults.standard.string(forKey: "strava_access_token"),
-           let localRefreshToken = UserDefaults.standard.string(forKey: "strava_refresh_token"),
-           let localExpiresAt = UserDefaults.standard.object(forKey: "strava_expires_at") as? Date {
-            
+        if let tokens = tokenManager.loadStravaTokensFromUserDefaults() {
             print("📤 StravaService: Found local tokens, uploading to Firebase...")
             await storeTokensToFirebase(
-                accessToken: localAccessToken,
-                refreshToken: localRefreshToken,
-                expiresAt: localExpiresAt
+                accessToken: tokens.accessToken,
+                refreshToken: tokens.refreshToken,
+                expiresAt: tokens.expiresAt
             )
             
             // Ensure authentication state reflects local tokens

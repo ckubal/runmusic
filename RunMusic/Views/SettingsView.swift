@@ -149,7 +149,7 @@ struct SettingsView: View {
                 Section("firebase") {
                     Button("Sign in with Google") {
                         Task {
-                            await FirebaseAuthService.shared.signInWithGoogle()
+                            await AuthViewModel.shared.signInWithGoogle()
                         }
                     }
                 }

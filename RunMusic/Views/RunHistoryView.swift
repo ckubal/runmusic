@@ -31,7 +31,7 @@ struct RunHistoryView: View {
     @State private var userUsername: String?
     @State private var selectedRun: RunActivity?
     @State private var navigationPath = NavigationPath()
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
+    @EnvironmentObject private var authViewModel: AuthViewModel
     
     var body: some View {
         let backgroundColors = [
@@ -74,7 +74,7 @@ struct RunHistoryView: View {
                 onSignIn: {
                     showSignInPrompt = false
                     Task {
-                        await firebaseAuth.signInWithGoogle()
+                        await authViewModel.signInWithGoogle()
                     }
                 },
                 onDismiss: {
@@ -89,7 +89,7 @@ struct RunHistoryView: View {
             LoginPromptView {
                 showFirebasePrompt = false
             }
-            .environmentObject(firebaseAuth)
+            .environmentObject(authViewModel)
         }
         .alert("strava api limit reached", isPresented: $showingRateLimitAlert) {
             Button("got it") { }
@@ -113,7 +113,7 @@ struct RunHistoryView: View {
                 await loadRuns()
                 
                 // Load username if Firebase authenticated
-                if firebaseAuth.isAuthenticated, let userId = firebaseAuth.currentUser?.uid {
+                if authViewModel.isAuthenticated, let userId = authViewModel.currentUser?.uid {
                     if let profile = try? await FirestoreService.shared.getUserProfile(userId: userId) {
                         userUsername = profile.username
                     }
@@ -135,7 +135,7 @@ struct RunHistoryView: View {
                 // Only show after both Strava and Spotify are connected
                 if !hasShownMultipleRunsPrompt && 
                    runs.count >= 3 && 
-                   !firebaseAuth.isAuthenticated &&
+                   !authViewModel.isAuthenticated &&
                    stravaService.isAuthenticated &&
                    spotifyService.isAuthenticated {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -194,7 +194,7 @@ struct RunHistoryView: View {
             // and user doesn't already have a Firebase account
             let shouldShowFirebaseBanner = stravaService.isAuthenticated && 
                                           spotifyService.isAuthenticated && 
-                                          !firebaseAuth.isAuthenticated &&
+                                          !authViewModel.isAuthenticated &&
                                           hasExistingFirebaseAccount
             
             if shouldShowFirebaseBanner {
@@ -347,7 +347,7 @@ struct RunHistoryView: View {
             // but user hasn't created a Firebase account yet
             let shouldShowUpsell = stravaService.isAuthenticated && 
                                  spotifyService.isAuthenticated && 
-                                 !firebaseAuth.isAuthenticated
+                                 !authViewModel.isAuthenticated
             
             if shouldShowUpsell {
                 VStack(spacing: 12) {
@@ -618,7 +618,7 @@ struct RunHistoryView: View {
                     }
                     
                     // Cache the updated run with Power Song
-                    if let userId = firebaseAuth.currentUser?.uid {
+                    if let userId = authViewModel.currentUser?.uid {
                         Task {
                             do {
                                 let cachedRun = CachedRunData(from: updatedRun)
@@ -684,7 +684,7 @@ struct RunHistoryView: View {
                 logger.info("Loading runs for page \(page) (using cache when available)...")
                 
                 // FIREBASE-FIRST STRATEGY: Always try cache first, especially on refresh
-                if page == 1, let userId = firebaseAuth.currentUser?.uid {
+                if page == 1, let userId = authViewModel.currentUser?.uid {
                     do {
                         let cacheStatus = try await firestoreService.getCacheStatus(userId: userId)
                         cacheAge = cacheStatus.lastCacheUpdate?.timeIntervalSinceNow ?? -Double.infinity
@@ -781,7 +781,7 @@ struct RunHistoryView: View {
                     }
                     
                     // Cache the runs in background if user is authenticated
-                    if let userId = firebaseAuth.currentUser?.uid {
+                    if let userId = authViewModel.currentUser?.uid {
                         Task {
                             for runActivity in runActivities {
                                 do {
@@ -1014,7 +1014,7 @@ struct RunHistoryView: View {
         }
         
         // Cache the new runs in background if user is authenticated
-        if let userId = firebaseAuth.currentUser?.uid {
+        if let userId = authViewModel.currentUser?.uid {
             for runActivity in newRunActivities {
                 do {
                     let cachedRun = CachedRunData(from: runActivity)

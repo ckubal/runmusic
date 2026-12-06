@@ -5,7 +5,7 @@ import Foundation
 struct SpotifyImportGuideView: View {
     @StateObject private var spotifyService = SpotifyService.shared
     @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
+    @EnvironmentObject private var authViewModel: AuthViewModel
     @StateObject private var subscriptionService = SubscriptionService.shared
     @State private var showingFilePicker = false
     @State private var isImporting = false
@@ -93,7 +93,7 @@ struct SpotifyImportGuideView: View {
                                 .foregroundColor(.secondary)
                             
                             // Background sync status
-                            if spotifyService.isAuthenticated && firebaseAuth.isAuthenticated {
+                            if spotifyService.isAuthenticated && authViewModel.isAuthenticated {
                                 Text("✨ new spotify data is automatically synced in the background")
                                     .font(.custom("Helvetica Neue", size: 12))
                                     .foregroundColor(.green)
@@ -134,7 +134,7 @@ struct SpotifyImportGuideView: View {
                                 Spacer()
                                 
                                 Button("add more data") {
-                                    if firebaseAuth.isAuthenticated {
+                                    if authViewModel.isAuthenticated {
                                         // If user is already connected to Spotify, show helpful message
                                         if spotifyService.isAuthenticated {
                                             albumArtEnrichmentStatus = "✨ background sync is active - new spotify data is automatically collected. you only need to import additional historical data if you want older listening history."
@@ -206,13 +206,13 @@ struct SpotifyImportGuideView: View {
                             title: "import to run the tunes",
                             description: "sign in to your account to securely store your spotify data across devices. \(subscriptionService.trackLimitText()) will be imported from your selected files.",
                             action: {
-                                if firebaseAuth.isAuthenticated {
+                                if authViewModel.isAuthenticated {
                                     showingFilePicker = true
                                 } else {
                                     showSignInPrompt = true
                                 }
                             },
-                            actionText: firebaseAuth.isAuthenticated ? "choose json files" : "sign in to import",
+                            actionText: authViewModel.isAuthenticated ? "choose json files" : "sign in to import",
                             isPrimary: true
                         )
                     }
@@ -329,7 +329,7 @@ struct SpotifyImportGuideView: View {
                 onSignIn: {
                     showSignInPrompt = false
                     Task {
-                        await firebaseAuth.signInWithGoogle()
+                        await authViewModel.signInWithGoogle()
                     }
                 },
                 onDismiss: {

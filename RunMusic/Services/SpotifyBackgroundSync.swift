@@ -97,7 +97,10 @@ class SpotifyBackgroundSync: ObservableObject {
     
     private let db = Firestore.firestore()
     private let spotifyService = SpotifyService.shared
-    private let firebaseAuth = FirebaseAuthService.shared
+    // Use AuthViewModel instead of FirebaseAuthService (consolidated authentication)
+    private var authViewModel: AuthViewModel {
+        AuthViewModel.shared
+    }
     
     // Background task identifier
     private let backgroundTaskIdentifier = "com.runmusic.spotify-sync"
@@ -141,7 +144,7 @@ class SpotifyBackgroundSync: ObservableObject {
     // MARK: - Sync Settings Management
     
     func loadUserSyncSettings() {
-        guard let userId = firebaseAuth.currentUser?.uid else {
+        guard let userId = authViewModel.currentUser?.uid else {
             print("⚠️ No authenticated user for sync settings")
             return
         }
@@ -226,7 +229,7 @@ class SpotifyBackgroundSync: ObservableObject {
     
     /// Automatically enables background sync when Spotify connects (called from SpotifyService)
     func enableBackgroundSyncAutomatically() async {
-        guard let userId = firebaseAuth.currentUser?.uid else {
+        guard let userId = authViewModel.currentUser?.uid else {
             print("⚠️ Cannot auto-enable sync: No authenticated Firebase user")
             return
         }
@@ -281,7 +284,7 @@ class SpotifyBackgroundSync: ObservableObject {
     func performBackgroundSync() async {
         guard let settings = syncSettings,
               settings.isBackgroundSyncEnabled,
-              firebaseAuth.isAuthenticated else {
+              authViewModel.isAuthenticated else {
             syncStatus = .disabled
             print("⚠️ Background sync disabled or Firebase not authenticated")
             return
@@ -390,21 +393,21 @@ class SpotifyBackgroundSync: ObservableObject {
     /// Manually trigger a sync for testing (ignores frequency limits)
     func performManualSync() async {
         print("🔧 Manual sync triggered for testing...")
-        print("🔍 MANUAL SYNC DEBUG: Firebase user: \(firebaseAuth.currentUser?.uid ?? "nil")")
+        print("🔍 MANUAL SYNC DEBUG: Firebase user: \(authViewModel.currentUser?.uid ?? "nil")")
         print("🔍 MANUAL SYNC DEBUG: Spotify authenticated (before sync): \(spotifyService.isAuthenticated)")
         print("🔍 MANUAL SYNC DEBUG: Sync settings exist: \(syncSettings != nil)")
         
         guard let settings = syncSettings,
               settings.isBackgroundSyncEnabled,
-              firebaseAuth.isAuthenticated else {
+              authViewModel.isAuthenticated else {
             syncStatus = .disabled
             print("⚠️ Manual sync: disabled or Firebase not authenticated")
             print("🔍 MANUAL SYNC DEBUG: settings exists: \(syncSettings != nil)")
             print("🔍 MANUAL SYNC DEBUG: settings enabled: \(syncSettings?.isBackgroundSyncEnabled ?? false)")
-            print("🔍 MANUAL SYNC DEBUG: Firebase auth: \(firebaseAuth.isAuthenticated)")
+            print("🔍 MANUAL SYNC DEBUG: Firebase auth: \(authViewModel.isAuthenticated)")
             
             // Try to create settings if missing
-            if syncSettings == nil, let userId = firebaseAuth.currentUser?.uid {
+            if syncSettings == nil, let userId = authViewModel.currentUser?.uid {
                 print("🔍 MANUAL SYNC DEBUG: Creating default sync settings...")
                 await createDefaultSyncSettings(for: userId)
             }
@@ -433,7 +436,7 @@ class SpotifyBackgroundSync: ObservableObject {
     // MARK: - Firestore Operations
     
     func storeTrackFromAPI(_ track: SpotifyTrack) async {
-        guard let userId = firebaseAuth.currentUser?.uid else { return }
+        guard let userId = authViewModel.currentUser?.uid else { return }
         await storeSpotifyTracks([track], for: userId)
     }
     
@@ -466,7 +469,7 @@ class SpotifyBackgroundSync: ObservableObject {
     }
     
     func getTracksForTimeRange(startTime: Date, endTime: Date) async -> [SpotifyTrack] {
-        guard let userId = firebaseAuth.currentUser?.uid else {
+        guard let userId = authViewModel.currentUser?.uid else {
             print("⚠️ No authenticated user for track query")
             return []
         }
@@ -552,7 +555,7 @@ class SpotifyBackgroundSync: ObservableObject {
     }
     
     private func updateTotalTracksCount() async {
-        guard let userId = firebaseAuth.currentUser?.uid else { return }
+        guard let userId = authViewModel.currentUser?.uid else { return }
         
         do {
             let snapshot = try await db.collection("spotifyListeningHistory")
@@ -598,7 +601,7 @@ class SpotifyBackgroundSync: ObservableObject {
     }
     
     func getComprehensiveTrackStats() async -> ComprehensiveTrackStats {
-        guard let userId = firebaseAuth.currentUser?.uid else {
+        guard let userId = authViewModel.currentUser?.uid else {
             return ComprehensiveTrackStats(totalTracks: 0, backgroundSyncTracks: 0, importedTracks: 0, earliestDate: nil)
         }
         
@@ -638,7 +641,7 @@ class SpotifyBackgroundSync: ObservableObject {
     // MARK: - Data Management
     
     func clearAllHistoricalData() async {
-        guard let userId = firebaseAuth.currentUser?.uid else { return }
+        guard let userId = authViewModel.currentUser?.uid else { return }
         
         do {
             let snapshot = try await db.collection("spotifyListeningHistory")

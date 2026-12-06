@@ -9,9 +9,9 @@ struct RunCardStackView: View {
     // Optional binding for deep-linking to specific runs
     @Binding var selectedRunId: String?
     
-    @StateObject private var stravaService = StravaService.shared
-    @StateObject private var spotifyService = SpotifyService.shared
-    @StateObject private var userPreferences = UserPreferences.shared
+    @ObservedObject private var stravaService = StravaService.shared
+    @ObservedObject private var spotifyService = SpotifyService.shared
+    @ObservedObject private var userPreferences = UserPreferences.shared
     private let firestoreService = FirestoreService.shared
     
     // Card stack state (adapted from RunTunes)
@@ -40,76 +40,13 @@ struct RunCardStackView: View {
     @State private var selectedRun: RunActivity?
     @State private var isPullToRefresh = false
     
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
+    @EnvironmentObject private var authViewModel: AuthViewModel
     
     var body: some View {
         NavigationStack(path: $navigationPath) {
-            ZStack {
-                // Background gradient (like RunTunes)
-                Color(.systemGray6)
-                    .ignoresSafeArea()
-                
-                VStack {
-                    headerView
-                    
-                    // Pull down indicator - supports both card restore and pull-to-refresh
-                    if dragOffset.height > 50 || isPullToRefresh {
-                        HStack(spacing: 8) {
-                            if isPullToRefresh {
-                                ProgressView()
-                                    .scaleEffect(0.8)
-                                    .tint(.green)
-                            } else {
-                                Image(systemName: swipedRuns.isEmpty ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill")
-                                    .font(.system(size: 20))
-                            }
-                            
-                            Text(isPullToRefresh ? "Checking for new runs..." : 
-                                 (swipedRuns.isEmpty ? "Release to refresh" : "Release to restore card"))
-                                .font(.subheadline)
-                                .fontWeight(.medium)
-                        }
-                        .foregroundColor(swipedRuns.isEmpty || isPullToRefresh ? .green : .blue)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 10)
-                        .background(
-                            Capsule()
-                                .fill((swipedRuns.isEmpty || isPullToRefresh ? Color.green : Color.blue).opacity(0.1))
-                        )
-                        .scaleEffect(isPullToRefresh ? 1.0 : min(1.0, dragOffset.height / 150))
-                        .opacity(isPullToRefresh ? 1.0 : min(1.0, Double(dragOffset.height - 50) / 100))
-                        .animation(.easeOut(duration: 0.2), value: dragOffset)
-                    }
-                    
-                    Spacer()
-                    
-                    // Card stack or loading/empty state
-                    Group {
-                        if isLoading && runs.isEmpty {
-                            loadingStateView
-                        } else {
-                            cardStackView
-                                .padding(.horizontal, 20)
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    // Banner sections (preserved from RunMusic)
-                    VStack(spacing: 8) {
-                        firebaseBannerSection
-                        stravaBannerSection
-                        spotifyBannerSection
-                        firebaseUpsellBannerSection
-                    }
-                    .padding(.bottom, 20)
-                }
-            }
+            mainContentView
             .navigationDestination(for: RunActivity.self) { run in
-                let _ = logger.info("🎨 NAVIGATION: RunCardStackView → RunCanvasDestinationView for run: \(run.name) (ID: \(run.id))")
-                let _ = logger.info("🎨 NAVIGATION: Run has background photo: \(run.portraitSettings.backgroundPhoto != nil)")
-                let _ = logger.info("🎨 NAVIGATION: Run has \(run.spotifyTracks?.count ?? 0) Spotify tracks")
-                return RunCanvasDestinationView(initialRun: run)
+                    navigationDestination(for: run)
             }
         }
         .sheet(isPresented: $showingSettings) {
@@ -121,7 +58,7 @@ struct RunCardStackView: View {
                 onSignIn: {
                     showSignInPrompt = false
                     Task {
-                        await firebaseAuth.signInWithGoogle()
+                        await authViewModel.signInWithGoogle()
                     }
                 },
                 onDismiss: {
@@ -136,7 +73,7 @@ struct RunCardStackView: View {
             LoginPromptView {
                 showFirebasePrompt = false
             }
-            .environmentObject(firebaseAuth)
+            .environmentObject(authViewModel)
         }
         .alert("strava api limit reached", isPresented: $showingRateLimitAlert) {
             Button("got it") { }
@@ -157,7 +94,7 @@ struct RunCardStackView: View {
                 await loadRuns()
                 
                 // Load username if Firebase authenticated
-                if firebaseAuth.isAuthenticated, let userId = firebaseAuth.currentUser?.uid {
+                if authViewModel.isAuthenticated, let userId = authViewModel.currentUser?.uid {
                     if let profile = try? await FirestoreService.shared.getUserProfile(userId: userId) {
                         userUsername = profile.username
                     }
@@ -175,7 +112,7 @@ struct RunCardStackView: View {
                 // Show sign-in prompt logic (preserved from RunMusic)
                 if !hasShownMultipleRunsPrompt && 
                    runs.count >= 3 && 
-                   !firebaseAuth.isAuthenticated &&
+                   !authViewModel.isAuthenticated &&
                    stravaService.isAuthenticated &&
                    spotifyService.isAuthenticated {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
@@ -202,6 +139,84 @@ struct RunCardStackView: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
                     self.selectedRunId = nil
                 }
+            }
+        }
+    }
+    
+    // MARK: - Main Content
+    
+    private var mainContentView: some View {
+        ZStack {
+            // Background gradient (like RunTunes)
+            Color(.systemGray6)
+                .ignoresSafeArea()
+            
+            VStack {
+                headerView
+                
+                pullDownIndicator
+                
+                Spacer()
+                
+                // Card stack or loading/empty state
+                Group {
+                    if isLoading && runs.isEmpty {
+                        loadingStateView
+                    } else {
+                        cardStackView
+                            .padding(.horizontal, 20)
+                    }
+                }
+                
+                Spacer()
+                
+                // Banner sections (preserved from RunMusic)
+                VStack(spacing: 8) {
+                    firebaseBannerSection
+                    stravaBannerSection
+                    spotifyBannerSection
+                    firebaseUpsellBannerSection
+                }
+                .padding(.bottom, 20)
+            }
+        }
+    }
+    
+    private func navigationDestination(for run: RunActivity) -> some View {
+        logger.info("🎨 NAVIGATION: RunCardStackView → RunCanvasDestinationView for run: \(run.name) (ID: \(run.id))")
+        logger.info("🎨 NAVIGATION: Run has background photo: \(run.portraitSettings.backgroundPhoto != nil)")
+        logger.info("🎨 NAVIGATION: Run has \(run.spotifyTracks?.count ?? 0) Spotify tracks")
+        return RunCanvasDestinationView(initialRun: run)
+    }
+    
+    private var pullDownIndicator: some View {
+        Group {
+            if dragOffset.height > 50 || isPullToRefresh {
+                HStack(spacing: 8) {
+                    if isPullToRefresh {
+                        ProgressView()
+                            .scaleEffect(0.8)
+                            .tint(.green)
+                    } else {
+                        Image(systemName: swipedRuns.isEmpty ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill")
+                            .font(.system(size: 20))
+                    }
+                    
+                    Text(isPullToRefresh ? "Checking for new runs..." : 
+                         (swipedRuns.isEmpty ? "Release to refresh" : "Release to restore card"))
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                }
+                .foregroundColor(swipedRuns.isEmpty || isPullToRefresh ? .green : .blue)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule()
+                        .fill((swipedRuns.isEmpty || isPullToRefresh ? Color.green : Color.blue).opacity(0.1))
+                )
+                .scaleEffect(isPullToRefresh ? 1.0 : min(1.0, dragOffset.height / 150))
+                .opacity(isPullToRefresh ? 1.0 : min(1.0, Double(dragOffset.height - 50) / 100))
+                .animation(.easeOut(duration: 0.2), value: dragOffset)
             }
         }
     }
@@ -397,15 +412,26 @@ struct RunCardStackView: View {
                         }
                     }
                     
+                    // CRITICAL TIMEZONE FIX: Use timeIntervalSince1970 for reliable UTC comparison
+                    // Add 5-minute buffer to account for timezone drift, clock sync issues (especially Hawaii vs SF)
+                    let buffer: TimeInterval = 5 * 60 // 5 minutes
+                    let runStartUTC = run.date.timeIntervalSince1970
+                    let runEndUTC = endTime.timeIntervalSince1970
+                    
                     tracks = recentTracks.filter { track in
-                        let trackTime = track.playedAt
-                        let isInRange = trackTime >= run.date && trackTime <= endTime
+                        let trackTimeUTC = track.playedAt.timeIntervalSince1970
+                        let isInRange = (trackTimeUTC >= runStartUTC - buffer) && (trackTimeUTC <= runEndUTC + buffer)
                         
                         // Debug: Log why tracks are being filtered out
                         if !isInRange {
-                            let timeDiffStart = trackTime.timeIntervalSince(run.date)
-                            let timeDiffEnd = trackTime.timeIntervalSince(endTime)
-                            logger.info("⏰ Track '\(track.name)' at \(trackTime) excluded - start diff: \(timeDiffStart)s, end diff: \(timeDiffEnd)s")
+                            let timeDiffStart = trackTimeUTC - runStartUTC
+                            let timeDiffEnd = trackTimeUTC - runEndUTC
+                            logger.info("⏰ TIMEZONE DEBUG: Track '\(track.name)' excluded")
+                            logger.info("  - Run start (UTC): \(run.date)")
+                            logger.info("  - Run end (UTC): \(endTime)")
+                            logger.info("  - Track time (UTC): \(track.playedAt)")
+                            logger.info("  - Time diff from start: \(timeDiffStart)s (\(timeDiffStart/60) min)")
+                            logger.info("  - Time diff from end: \(timeDiffEnd)s (\(timeDiffEnd/60) min)")
                         }
                         
                         return isInRange
@@ -721,7 +747,7 @@ struct RunCardStackView: View {
         Group {
             let shouldShowFirebaseBanner = stravaService.isAuthenticated && 
                                           spotifyService.isAuthenticated && 
-                                          !firebaseAuth.isAuthenticated &&
+                                          !authViewModel.isAuthenticated &&
                                           hasExistingFirebaseAccount
             
             if shouldShowFirebaseBanner {
@@ -788,7 +814,7 @@ struct RunCardStackView: View {
         Group {
             let shouldShowUpsell = stravaService.isAuthenticated && 
                                  spotifyService.isAuthenticated && 
-                                 !firebaseAuth.isAuthenticated
+                                 !authViewModel.isAuthenticated
             
             if shouldShowUpsell {
                 BannerView(
@@ -1053,15 +1079,26 @@ struct RunCardStackView: View {
                                     }
                                 }
                                 
+                                // CRITICAL TIMEZONE FIX: Use timeIntervalSince1970 for reliable UTC comparison
+                                // Add 5-minute buffer to account for timezone drift, clock sync issues (especially Hawaii vs SF)
+                                let buffer: TimeInterval = 5 * 60 // 5 minutes
+                                let runStartUTC = runActivities[i].date.timeIntervalSince1970
+                                let runEndUTC = endTime.timeIntervalSince1970
+                                
                                 tracks = recentTracks.filter { track in
-                                    let trackTime = track.playedAt
-                                    let isInRange = trackTime >= runActivities[i].date && trackTime <= endTime
+                                    let trackTimeUTC = track.playedAt.timeIntervalSince1970
+                                    let isInRange = (trackTimeUTC >= runStartUTC - buffer) && (trackTimeUTC <= runEndUTC + buffer)
                                     
                                     // Debug: Log why tracks are being filtered out
                                     if !isInRange {
-                                        let timeDiffStart = trackTime.timeIntervalSince(runActivities[i].date)
-                                        let timeDiffEnd = trackTime.timeIntervalSince(endTime)
-                                        logger.info("⏰ Track '\(track.name)' at \(trackTime) excluded - start diff: \(timeDiffStart)s, end diff: \(timeDiffEnd)s")
+                                        let timeDiffStart = trackTimeUTC - runStartUTC
+                                        let timeDiffEnd = trackTimeUTC - runEndUTC
+                                        logger.info("⏰ TIMEZONE DEBUG: Track '\(track.name)' excluded")
+                                        logger.info("  - Run start (UTC): \(runActivities[i].date)")
+                                        logger.info("  - Run end (UTC): \(endTime)")
+                                        logger.info("  - Track time (UTC): \(track.playedAt)")
+                                        logger.info("  - Time diff from start: \(timeDiffStart)s (\(timeDiffStart/60) min)")
+                                        logger.info("  - Time diff from end: \(timeDiffEnd)s (\(timeDiffEnd/60) min)")
                                     }
                                     
                                     return isInRange
@@ -1504,554 +1541,17 @@ struct RunCardStackView: View {
         }
     }
     
-    // MARK: - Album Art Enrichment
-    
     @MainActor
     private func enrichAlbumArtForRunInArray(runId: String) async {
-        print("🎨 Starting album art enrichment for run ID: \(runId)")
-        
-        // First, check Spotify authentication status
-        print("🎨 Spotify authentication status: \(SpotifyService.shared.isAuthenticated)")
-        guard SpotifyService.shared.isAuthenticated else {
-            print("🚨 Spotify not authenticated - cannot enrich album art")
-            return
-        }
-        
-        // Find the run in either array
-        var runActivity: RunActivity
-        var isInMainArray = false
-        
-        if let mainIndex = runs.firstIndex(where: { $0.id == runId }) {
-            runActivity = runs[mainIndex]
-            isInMainArray = true
-        } else if let swipedIndex = swipedRuns.firstIndex(where: { $0.id == runId }) {
-            runActivity = swipedRuns[swipedIndex]
-            isInMainArray = false
+        // Find the run in either runs or swipedRuns array
+        if let run = runs.first(where: { $0.id == runId }) {
+            await enrichAlbumArtForRun(run)
+        } else if let run = swipedRuns.first(where: { $0.id == runId }) {
+            await enrichAlbumArtForRun(run)
         } else {
-            print("🚨 Could not find run with ID: \(runId)")
-            return
-        }
-        
-        guard let tracks = runActivity.spotifyTracks, !tracks.isEmpty else {
-            print("🎨 No tracks available for enrichment")
-            return
-        }
-        
-        // Find tracks that need album art enrichment (empty/nil albumImageURL)
-        let tracksNeedingEnrichment = tracks.filter { track in
-            let needsEnrichment = track.albumImageURL == nil || track.albumImageURL!.isEmpty
-            if needsEnrichment {
-                print("🎨 Track '\(track.name)' needs enrichment - albumImageURL: \(track.albumImageURL ?? "nil")")
-            }
-            return needsEnrichment
-        }
-        
-        print("🎨 Found \(tracksNeedingEnrichment.count) tracks needing album art enrichment out of \(tracks.count) total")
-        
-        guard !tracksNeedingEnrichment.isEmpty else {
-            print("🎨 All tracks already have album art URLs - no enrichment needed")
-            return
-        }
-        
-        do {
-            print("🎨 Calling SpotifyService.enrichTracksWithAlbumArt for \(tracksNeedingEnrichment.count) tracks...")
-            let enrichedTracks = await SpotifyService.shared.enrichTracksWithAlbumArt(tracksNeedingEnrichment)
-            print("🎨 Successfully enriched \(enrichedTracks.count) tracks with album art")
-            
-            // Update the tracks with enriched data
-            var updatedTracks = tracks
-            var successfulUpdates = 0
-            
-            for enrichedTrack in enrichedTracks {
-                if let index = updatedTracks.firstIndex(where: { $0.id == enrichedTrack.id }) {
-                    updatedTracks[index] = enrichedTrack
-                    successfulUpdates += 1
-                    print("🎨 ✅ Updated track '\(enrichedTrack.name)' with album art URL: \(enrichedTrack.albumImageURL ?? "nil")")
-                }
-            }
-            
-            if successfulUpdates > 0 {
-                // Update the run in the appropriate array to trigger UI refresh
-                runActivity.spotifyTracks = updatedTracks
-                
-                if isInMainArray, let mainIndex = runs.firstIndex(where: { $0.id == runId }) {
-                    runs[mainIndex] = runActivity
-                } else if !isInMainArray, let swipedIndex = swipedRuns.firstIndex(where: { $0.id == runId }) {
-                    swipedRuns[swipedIndex] = runActivity
-                }
-                
-                print("🎨 ✅ Album art enrichment completed successfully - updated \(successfulUpdates) tracks")
-                
-                // Update cache with enriched data
-                Task.detached(priority: .background) {
-                    await RunCacheService.shared.updateCachedRun(runActivity)
-                }
-            } else {
-                print("🎨 ⚠️ No tracks were successfully updated")
-            }
-            
-        } catch {
-            print("🚨 Failed to enrich album art: \(error)")
-            print("🚨 Error details: \(error.localizedDescription)")
-            if let error = error as NSError? {
-                print("🚨 Error domain: \(error.domain), code: \(error.code)")
-            }
+            print("🎨 ERROR: Could not find run with id \(runId) in runs or swipedRuns arrays")
         }
     }
-}
-
-// MARK: - Supporting Views
-
-struct BannerView: View {
-    let icon: String
-    let iconColor: Color
-    let title: String
-    let subtitle: String
-    let buttonText: String
-    let buttonColor: Color
-    let action: () -> Void
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title2)
-                .foregroundColor(iconColor)
-            
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.custom("Helvetica Neue", size: 16))
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                
-                Text(subtitle)
-                    .font(.custom("Helvetica Neue", size: 13))
-                    .foregroundColor(.secondary)
-            }
-            
-            Spacer()
-            
-            Button(buttonText) {
-                action()
-            }
-            .font(.custom("Helvetica Neue", size: 14))
-            .fontWeight(.semibold)
-            .foregroundColor(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(buttonColor)
-            .cornerRadius(20)
-        }
-        .padding(16)
-        .background(buttonColor.opacity(0.1))
-        .cornerRadius(12)
-        .padding(.horizontal, 20)
-    }
-}
-
-// MARK: - Canvas Destination Wrapper
-
-struct RunCanvasDestinationView: View {
-    let initialRun: RunActivity
-    @State private var run: RunActivity
-    
-    init(initialRun: RunActivity) {
-        self.initialRun = initialRun
-        self._run = State(initialValue: initialRun)
-        print("🎨 VIEW INIT: RunCanvasDestinationView created for run: \(initialRun.name)")
-    }
-    
-    var body: some View {
-        SimpleRunCanvasView(run: $run)
-            .onAppear {
-                print("🎨 VIEW APPEAR: RunCanvasDestinationView appeared for run: \(run.name)")
-            }
-    }
-}
-
-struct SimpleRunCanvasView: View {
-    @Binding var run: RunActivity
-    @Environment(\.dismiss) private var dismiss
-    
-    @State private var canvasSize: CGSize = .zero
-    @State private var assets: [CanvasAsset] = []
-    @State private var selectedAsset: CanvasAsset?
-    @State private var showingAddAssetMenu = false
-    @State private var showingEditSheet = false
-    @State private var hasInitializedAssets = false
-    
-    init(run: Binding<RunActivity>) {
-        self._run = run
-        print("📱 CANVAS SYSTEM: ✅ SimpleRunCanvasView is the CURRENT/MODERN system")
-        print("🎨 VIEW INIT: SimpleRunCanvasView created for run: \(run.wrappedValue.name)")
-        print("🎨 VIEW INIT: Run has \(run.wrappedValue.spotifyTracks?.count ?? 0) Spotify tracks")
-    }
-    
-    var body: some View {
-        GeometryReader { geometry in
-            ZStack {
-                // Background layer - photo background with fallback
-                Group {
-                    if let photoBackground = run.portraitSettings.backgroundPhoto {
-                        PhotoBackgroundView(photoBackground: photoBackground)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .clipped()
-                    } else {
-                        // Default gradient background
-                        LinearGradient(
-                            colors: [
-                                Color.blue.opacity(0.3),
-                                Color.purple.opacity(0.2),
-                                Color.pink.opacity(0.1),
-                                Color.black.opacity(0.8)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        .ignoresSafeArea()
-                    }
-                }
-                
-                // Canvas area using percentage-based positioning (Unit Coordinate Space 0.0-1.0)
-                GeometryReader { canvasGeometry in
-                    ZStack {
-                        // Tap area to deselect
-                        Rectangle()
-                            .fill(Color.clear)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                selectedAsset = nil
-                            }
-                        
-                        // Render assets using edge-based alignment
-                        ForEach(assets.filter { $0.isVisible }) { asset in
-                            // Use alignment-based positioning if available, fallback to percentage
-                            if let alignment = asset.alignment {
-                                AlignmentBasedAssetView(
-                                    asset: asset,
-                                    isSelected: selectedAsset?.id == asset.id,
-                                    canvasSize: canvasGeometry.size,
-                                    alignment: alignment,
-                                    onSelect: {
-                                        selectedAsset = asset
-                                    },
-                                    onUpdate: { updatedAsset in
-                                        updateAsset(updatedAsset)
-                                    },
-                                    onEdit: { asset in
-                                        selectedAsset = asset
-                                        if asset.editableType != .none {
-                                            showingEditSheet = true
-                                        }
-                                    }
-                                )
-                                .onAppear {
-                                    print("📱 CANVAS VIEW USAGE: AlignmentBasedAssetView LOADED for \(asset.type) with alignment \(alignment)")
-                                }
-                            } else {
-                                // Fallback to percentage positioning
-                                PercentagePositionedAssetView(
-                                    asset: asset,
-                                    isSelected: selectedAsset?.id == asset.id,
-                                    canvasSize: canvasGeometry.size,
-                                    onSelect: {
-                                        selectedAsset = asset
-                                    },
-                                    onUpdate: { updatedAsset in
-                                        updateAsset(updatedAsset)
-                                    },
-                                    onEdit: { asset in
-                                        selectedAsset = asset
-                                        if asset.editableType != .none {
-                                            showingEditSheet = true
-                                        }
-                                    }
-                                )
-                                .onAppear {
-                                    print("📱 CANVAS VIEW USAGE: PercentagePositionedAssetView LOADED for \(asset.type) at position (\(asset.position.x), \(asset.position.y))")
-                                }
-                            }
-                        }
-                    }
-                }
-                
-                // Simple controls
-                VStack {
-                    HStack {
-                        Button("Back") {
-                            dismiss()
-                        }
-                        .padding()
-                        
-                        Spacer()
-                        
-                        if let selectedAsset = selectedAsset {
-                            Text("Selected: \(selectedAsset.type.displayName)")
-                                .padding()
-                                .background(Color.black.opacity(0.6))
-                                .foregroundColor(.white)
-                                .cornerRadius(8)
-                        }
-                    }
-                    
-                    Spacer()
-                    
-                    // Control buttons at bottom
-                    VStack {
-                        Spacer()
-                        
-                        HStack(spacing: 16) {
-                            // Edit button - only visible when an element is selected
-                            if selectedAsset != nil && selectedAsset?.type == .songList {
-                                Button {
-                                    showingEditSheet = true
-                                } label: {
-                                    Image(systemName: "pencil")
-                                        .font(.system(size: 18, weight: .medium))
-                                        .foregroundColor(.white)
-                                        .frame(width: 44, height: 44)
-                                        .background(
-                                            Capsule()
-                                                .fill(Color.blue.opacity(0.6))
-                                                .overlay(
-                                                    Capsule()
-                                                        .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                                )
-                                        )
-                                }
-                                .transition(.scale.combined(with: .opacity))
-                            }
-                            
-                            // Add asset button
-                            Button {
-                                showingAddAssetMenu = true
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundColor(.white)
-                                    .frame(width: 44, height: 44)
-                                    .background(
-                                        Capsule()
-                                            .fill(Color.gray.opacity(0.3))
-                                            .overlay(
-                                                Capsule()
-                                                    .stroke(Color.white.opacity(0.2), lineWidth: 1)
-                                            )
-                                    )
-                            }
-                        }
-                        .padding(.bottom, 20)
-                    }
-                }
-            }
-            .onAppear {
-                print("🎨 VIEW APPEAR: SimpleRunCanvasView onAppear for run: \(run.name)")
-                canvasSize = geometry.size
-                if !hasInitializedAssets {
-                    setupSimpleAssets()
-                    hasInitializedAssets = true
-                }
-                // Calculate power song asynchronously to prevent UI blocking
-                Task {
-                    calculatePowerSongIfNeeded()
-                }
-            }
-            .onChange(of: geometry.size) { _, newSize in
-                // Only update canvas size - don't regenerate assets to preserve user changes
-                print("🎨 GEOMETRY CHANGE: Canvas size changed from \(canvasSize) to \(newSize) - preserving asset positions")
-                canvasSize = newSize
-                // Assets keep their percentage-based positions, so they'll automatically scale
-            }
-        }
-        .navigationBarHidden(true)
-        .sheet(isPresented: $showingAddAssetMenu) {
-            SimpleAddAssetMenu(
-                onAssetTypeSelected: { type in
-                    addNewAsset(type: type)
-                }
-            )
-        }
-        .sheet(isPresented: $showingEditSheet) {
-            if let selectedAsset = selectedAsset, selectedAsset.type == .songList {
-                SongListEditSheet(
-                    run: run,
-                    asset: selectedAsset,
-                    onSave: { updatedAsset in
-                        if let index = assets.firstIndex(where: { $0.id == updatedAsset.id }) {
-                            assets[index] = updatedAsset
-                        }
-                        showingEditSheet = false
-                    }
-                )
-            }
-        }
-    }
-    
-    private func setupSimpleAssets() {
-        print("📱 CANVAS SYSTEM: ✅ SimpleRunCanvasView is ACTIVELY USED")
-        print("🎨 SIMPLE CANVAS: Setting up assets for run: \(run.name)")
-        print("🎨 SIMPLE CANVAS: Canvas size: \(canvasSize)")
-        print("🎨 SIMPLE CANVAS: Run has \(run.spotifyTracks?.count ?? 0) Spotify tracks")
-        
-        // Safety check: Don't create assets if canvas size is invalid
-        guard canvasSize.width > 0 && canvasSize.height > 0 else {
-            print("🎨 SIMPLE CANVAS: Canvas size is invalid, skipping asset setup")
-            return
-        }
-        
-        // Debug Spotify tracks before generating assets
-        if let tracks = run.spotifyTracks {
-            print("🎨 SIMPLE CANVAS: Analyzing tracks for album art:")
-            let albumGroups = Dictionary(grouping: tracks) { track in
-                "\(track.album ?? "Unknown")||\(track.artist)"
-            }
-            for (albumKey, albumTracks) in albumGroups {
-                let parts = albumKey.split(separator: "||")
-                let albumName = String(parts.first ?? "Unknown")
-                let artistName = String(parts.last ?? "Unknown")
-                print("🎨   Album: '\(albumName)' by '\(artistName)' - \(albumTracks.count) tracks")
-                if albumTracks.count >= 3 {
-                    let tracksWithUrls = albumTracks.filter { $0.albumImageURL != nil && !$0.albumImageURL!.isEmpty }
-                    print("🎨   ✅ Qualifies for album art! Tracks with URLs: \(tracksWithUrls.count)/\(albumTracks.count)")
-                    if let sampleUrl = tracksWithUrls.first?.albumImageURL {
-                        print("🎨   Sample URL: \(sampleUrl)")
-                    } else {
-                        print("🎨   ⚠️ NO ALBUM ART URLS! Will show placeholder for now")
-                        // Note: Album art enrichment will happen in background via existing progressive loading
-                    }
-                }
-            }
-        }
-        
-        // Use our centralized asset generation system
-        assets = CanvasAsset.generateDefaultAssets(for: run, canvasSize: canvasSize)
-        print("🎨 SIMPLE CANVAS: Generated \(assets.count) assets using CanvasAsset.generateDefaultAssets")
-        
-        // Log which positioning systems will be used
-        let alignmentBasedAssets = assets.filter { $0.alignment != nil }
-        let absolutePositionAssets = assets.filter { $0.alignment == nil }
-        print("📱 ASSET VIEW DISTRIBUTION: \(alignmentBasedAssets.count) will use AlignmentBasedAssetView, \(absolutePositionAssets.count) will use PercentagePositionedAssetView")
-        
-        // Debug key assets only
-        let albumArtAssets = assets.filter { $0.type == .albumArt }
-        if !albumArtAssets.isEmpty {
-            print("🎨 SIMPLE CANVAS: Generated \(albumArtAssets.count) album art assets")
-            for asset in albumArtAssets {
-                if case .albumArt(let imageURL, _, let albumName, let artistName) = asset.content {
-                    print("🎨 SIMPLE CANVAS: Album art - '\(albumName)' at (\(asset.position.x), \(asset.position.y))")
-                }
-            }
-        }
-    }
-    
-    private func updateAsset(_ updatedAsset: CanvasAsset) {
-        if let index = assets.firstIndex(where: { $0.id == updatedAsset.id }) {
-            let oldPosition = assets[index].anchorPoint
-            assets[index] = updatedAsset
-            print("🔄 ASSET UPDATE: \(updatedAsset.type.displayName) position updated")
-            print("🔄   Old position: (\(oldPosition?.x ?? 0.5), \(oldPosition?.y ?? 0.5))")
-            print("🔄   New position: (\(updatedAsset.anchorPoint?.x ?? 0.5), \(updatedAsset.anchorPoint?.y ?? 0.5))")
-            print("🔄   Assets array count: \(assets.count)")
-        } else {
-            print("🚨 ASSET UPDATE FAILED: Could not find asset with id \(updatedAsset.id) in assets array")
-        }
-    }
-    
-    private func updateAssetsWithEnrichedAlbumArt() {
-        print("🎨 PRESERVING USER CHANGES: Updating album art without regenerating assets")
-        // Update existing album art assets with new URLs without changing positions
-        for index in assets.indices {
-            if assets[index].type == .albumArt {
-                if case .albumArt(_, let imageData, let albumName, let artistName) = assets[index].content {
-                    // Find corresponding track for URL
-                    if let tracks = run.spotifyTracks {
-                        for track in tracks {
-                            if track.album == albumName {
-                                assets[index].content = .albumArt(
-                                    imageURL: track.albumImageURL,
-                                    imageData: imageData,
-                                    albumName: albumName,
-                                    artistName: artistName
-                                )
-                                break
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    
-    private func updateAssetsWithPowerSong() {
-        print("🎨 PRESERVING USER CHANGES: Updating power song without regenerating assets")
-        // Update existing power song asset without changing position
-        for index in assets.indices {
-            if assets[index].type == .powerSong {
-                if let powerSong = run.powerSong {
-                    assets[index].content = .powerSong(powerSong, pace: run.powerSongPacePerMile)
-                }
-                break
-            }
-        }
-    }
-    
-    private func addNewAsset(type: AssetType) {
-        let centerX = canvasSize.width / 2
-        let centerY = canvasSize.height / 2
-        
-        var newAsset: CanvasAsset?
-        
-        switch type {
-        case .text:
-            newAsset = CanvasAsset(
-                type: .text,
-                content: .text("New Text"),
-                position: CGPoint(x: centerX, y: centerY),
-                fontSize: 24,
-                fontWeight: .medium,
-                editableType: .text
-            )
-            
-        case .image:
-            newAsset = CanvasAsset(
-                type: .image,
-                content: .image(nil),
-                position: CGPoint(x: centerX, y: centerY),
-                editableType: .image
-            )
-            
-        case .songList:
-            print("🎵 DEBUG [addNewAsset]: Adding song list asset")
-            newAsset = CanvasAsset.createSongList(for: run, position: CGPoint(x: centerX, y: centerY))
-            if let asset = newAsset {
-                print("🎵 DEBUG [addNewAsset]: Song list asset created with content type: \(asset.content)")
-            }
-            
-        case .powerSong:
-            newAsset = CanvasAsset.createPowerSong(for: run, position: CGPoint(x: centerX, y: centerY))
-            
-        case .albumArt:
-            // For album art, use the first available album with 3+ songs
-            if let firstAlbum = run.availableAlbumArt.first {
-                newAsset = CanvasAsset.createAlbumArt(
-                    imageURL: firstAlbum.imageURL,
-                    imageData: nil,
-                    albumName: firstAlbum.albumName,
-                    artistName: firstAlbum.artistName,
-                    position: CGPoint(x: centerX, y: centerY)
-                )
-            }
-            
-        default:
-            return
-        }
-        
-        if let asset = newAsset {
-            withAnimation(.spring(response: 0.4)) {
-                assets.append(asset)
-            }
-        }
-    }
-    
     
     @MainActor
     private func enrichAlbumArtForRun(_ runActivity: RunActivity) async {
@@ -2103,18 +1603,18 @@ struct SimpleRunCanvasView: View {
             }
             
             if successfulUpdates > 0 {
-                // Update the run binding to trigger UI refresh
-                var updatedRun = run
+                // Update the run in the arrays to trigger UI refresh
+                if let index = runs.firstIndex(where: { $0.id == runActivity.id }) {
+                    var updatedRun = runs[index]
                 updatedRun.spotifyTracks = updatedTracks
-                run = updatedRun
+                    runs[index] = updatedRun
+                } else if let index = swipedRuns.firstIndex(where: { $0.id == runActivity.id }) {
+                    var updatedRun = swipedRuns[index]
+                    updatedRun.spotifyTracks = updatedTracks
+                    swipedRuns[index] = updatedRun
+                }
                 
                 print("🎨 ✅ Album art enrichment completed successfully - updated \(successfulUpdates) tracks")
-                
-                // Clear selection before regenerating to prevent crashes
-                selectedAsset = nil
-                
-                // Update existing assets with enriched album art instead of regenerating
-                updateAssetsWithEnrichedAlbumArt()
             } else {
                 print("🎨 ⚠️ No tracks were successfully updated")
             }
@@ -2131,129 +1631,14 @@ struct SimpleRunCanvasView: View {
     
     // MARK: - Album Art Enrichment
     
-    private func enrichAlbumArtForRun() async {
-        guard let tracks = run.spotifyTracks, !tracks.isEmpty else {
-            print("🎨 ENRICH: No tracks to enrich")
-            return
-        }
-        
-        // Find tracks that need album art URLs
-        let tracksNeedingArt = tracks.filter { track in
-            track.albumImageURL == nil || track.albumImageURL?.isEmpty == true
-        }
-        
-        guard !tracksNeedingArt.isEmpty else {
-            print("🎨 ENRICH: All tracks already have album art")
-            return
-        }
-        
-        print("🎨 ENRICH: Enriching \(tracksNeedingArt.count) tracks with album art")
-        
-        do {
-            let enrichedTracks = await SpotifyService.shared.enrichTracksWithAlbumArt(tracksNeedingArt)
-            
-            await MainActor.run {
-                // Update the run's tracks with enriched album art
-                var updatedTracks = run.spotifyTracks ?? []
-                
-                for enrichedTrack in enrichedTracks {
-                    if let index = updatedTracks.firstIndex(where: { $0.id == enrichedTrack.id }) {
-                        updatedTracks[index] = enrichedTrack
-                    }
-                }
-                
-                run.spotifyTracks = updatedTracks
-                
-                print("🎨 ENRICH: ✅ Updated run with enriched album art")
-                
-                // Update existing assets with new album art URLs instead of regenerating
-                updateAssetsWithEnrichedAlbumArt()
-            }
-        } catch {
-            print("🎨 ENRICH: ❌ Failed to enrich album art: \(error)")
-        }
-    }
-    
     // MARK: - Power Song Calculation
-    
-    private func calculatePowerSongIfNeeded() {
-        // Only calculate if Power Song is not already calculated
-        guard run.powerSong == nil else {
-            print("🔥 POWER SONG: Already calculated for run: \(run.name)")
-            return
-        }
-        
-        // Only calculate if we have Spotify tracks
-        guard let tracks = run.spotifyTracks, !tracks.isEmpty else {
-            print("🔥 POWER SONG: No Spotify tracks available for run: \(run.name)")
-            return
-        }
-        
-        // Limit to recent runs (30 days for on-demand calculation)
-        let runAge = Date().timeIntervalSince(run.date)
-        let maxAgeForOnDemand = 30 * 24 * 60 * 60.0 // 30 days in seconds
-        
-        guard runAge <= maxAgeForOnDemand else {
-            print("🔥 POWER SONG: Run too old for on-demand calculation: \(run.name)")
-            return
-        }
-        
-        print("🔥 POWER SONG: Starting calculation for run: \(run.name)")
-        
-        Task {
-            do {
-                guard let activityId = Int(run.id) else {
-                    print("🔥 POWER SONG: Invalid activity ID: \(run.id)")
-                    return
-                }
-                
-                let streams = try await StravaService.shared.fetchActivityStreams(id: activityId, types: ["time", "latlng"])
-                
-                // Calculate Power Song using the same logic (off main thread)
-                var updatedRun = run
-                DataConversionService.shared.calculatePowerSong(for: &updatedRun, from: streams)
-                
-                await MainActor.run {
-                    // Update run on main thread
-                    run = updatedRun
-                    
-                    if let powerSong = run.powerSong {
-                        let pace = run.powerSongPacePerMile ?? "Unknown"
-                        print("🔥 POWER SONG SUCCESS: '\(powerSong.name)' by \(powerSong.artist) - Pace: \(pace)")
-                        
-                        // Update existing assets with power song instead of regenerating
-                        updateAssetsWithPowerSong()
-                    } else {
-                        print("🔥 POWER SONG: No Power Song calculated for \(run.name)")
-                    }
-                }
-            } catch {
-                print("🔥 POWER SONG ERROR: Failed to calculate for \(run.name): \(error)")
-            }
-        }
-    }
+
+
+
+
 }
 
-// MARK: - Alignment Extension
-
-extension Alignment {
-    func asCGPoint(in size: CGSize) -> CGPoint {
-        switch self {
-        case .topLeading: return CGPoint(x: 0, y: 0)
-        case .top: return CGPoint(x: size.width / 2, y: 0)
-        case .topTrailing: return CGPoint(x: size.width, y: 0)
-        case .leading: return CGPoint(x: 0, y: size.height / 2)
-        case .center: return CGPoint(x: size.width / 2, y: size.height / 2)
-        case .trailing: return CGPoint(x: size.width, y: size.height / 2)
-        case .bottomLeading: return CGPoint(x: 0, y: size.height)
-        case .bottom: return CGPoint(x: size.width / 2, y: size.height)
-        case .bottomTrailing: return CGPoint(x: size.width, y: size.height)
-        default: return CGPoint(x: size.width / 2, y: size.height / 2)
-        }
-    }
-}
-
-// MARK: - Percentage-Based Positioned Asset View (Unit Coordinate Space 0.0-1.0)
+// MARK: - Percentage Positioned Asset View
 
 struct PercentagePositionedAssetView: View {
     let asset: CanvasAsset
@@ -2261,157 +1646,184 @@ struct PercentagePositionedAssetView: View {
     let canvasSize: CGSize
     let onSelect: () -> Void
     let onUpdate: (CanvasAsset) -> Void
-    var onEdit: ((CanvasAsset) -> Void)? = nil
+    let onEdit: (CanvasAsset) -> Void
     
-    // Gesture state for interactions
-    @State private var gestureMode: GestureMode = .none
-    @State private var dragOffset: CGSize = .zero
+    // Accumulated state - persists across gestures
+    @State private var accumulatedPosition: CGPoint = .zero
+    @State private var accumulatedScale: Double = 1.0
+    @State private var accumulatedRotation: Double = 0.0
     
-    enum GestureMode {
-        case none, dragging, scaling, rotating
+    // Temporary state - only during active gestures
+    @State private var currentDragOffset: CGSize = .zero
+    @State private var currentScale: CGFloat = 1.0
+    @State private var currentRotation: Double = 0.0
+    
+    // Calculate actual position from anchorPoint (percentage) or position (absolute)
+    private var actualPosition: CGPoint {
+        if let anchorPoint = asset.anchorPoint {
+            // Use percentage-based positioning (0.0-1.0)
+            return CGPoint(
+                x: anchorPoint.x * canvasSize.width,
+                y: anchorPoint.y * canvasSize.height
+            )
+        } else {
+            // Fallback to absolute position
+            return CGPoint(
+                x: asset.position.x * canvasSize.width,
+                y: asset.position.y * canvasSize.height
+            )
+        }
     }
-    
     
     var body: some View {
-        Group {
-            switch asset.type {
-            case .titleDistance:
-                titleDistanceView
-            case .stats:
-                statsView
-            case .location:
-                locationView
-            case .route:
-                percentageRouteView
-            case .songList:
-                songListView
-            case .powerSong:
-                powerSongView
-            case .albumArt:
-                albumArtView
-            default:
-                EmptyView()
+        assetContentView
+            .scaleEffect(accumulatedScale * currentScale, anchor: .center)
+            .rotationEffect(.degrees(accumulatedRotation + currentRotation), anchor: .center)
+            .position(
+                x: accumulatedPosition.x + currentDragOffset.width,
+                y: accumulatedPosition.y + currentDragOffset.height
+            )
+            .simultaneousGesture(isSelected ? unifiedSimultaneousGesture : nil)
+            .onTapGesture {
+                onSelect()
             }
-        }
-        .scaleEffect(asset.scale, anchor: .center)
-        .rotationEffect(.degrees(asset.rotation), anchor: .center)
-        .position(
-            x: (asset.anchorPoint?.x ?? 0.5) * canvasSize.width + dragOffset.width,
-            y: (asset.anchorPoint?.y ?? 0.5) * canvasSize.height + dragOffset.height
-        )
-        .overlay(
-            Group {
-                if isSelected {
-                    // Simple selection indicator
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(Color.blue, lineWidth: 2)
-                        .allowsHitTesting(false)
+            .onTapGesture(count: 2) {
+                if asset.editableType != .none {
+                    onEdit(asset)
                 }
             }
-        )
-        .onTapGesture {
-            onSelect()
-        }
-        .onTapGesture(count: 2) {
-            if let onEdit = onEdit {
-                onEdit(asset)
-            }
-        }
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 1)
-                .onChanged { value in
-                    // Only allow dragging if element is already selected
-                    if isSelected && (gestureMode == .none || gestureMode == .dragging) {
-                        gestureMode = .dragging
-                        
-                        // Update visual position in real-time with drag offset
-                        dragOffset = value.translation
+            .overlay(
+                Group {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.blue.opacity(0.8), lineWidth: 2)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(Color.blue.opacity(0.1))
+                            )
                     }
+                }
+            )
+            .onAppear {
+                // Initialize accumulated state from asset
+                accumulatedPosition = actualPosition
+                accumulatedScale = asset.scale
+                accumulatedRotation = asset.rotation
+            }
+            .onChange(of: asset.anchorPoint) { _, newAnchorPoint in
+                // Update accumulated position when asset anchorPoint changes externally
+                if let anchorPoint = newAnchorPoint {
+                    accumulatedPosition = CGPoint(
+                        x: anchorPoint.x * canvasSize.width,
+                        y: anchorPoint.y * canvasSize.height
+                    )
+                }
+            }
+            .onChange(of: asset.scale) { _, newScale in
+                accumulatedScale = newScale
+            }
+            .onChange(of: asset.rotation) { _, newRotation in
+                accumulatedRotation = newRotation
+            }
+            .onChange(of: canvasSize) { _, _ in
+                // Recalculate position when canvas size changes
+                accumulatedPosition = actualPosition
+            }
+    }
+    
+    // MARK: - Gesture Handlers
+    
+    // Unified simultaneous gesture system - allows drag, pinch, and rotate to work together
+    private var unifiedSimultaneousGesture: some Gesture {
+        SimultaneousGesture(
+            SimultaneousGesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        currentDragOffset = value.translation
+                    }
+                    .onEnded { value in
+                        // Calculate new position with bounds checking
+                        let newX = max(20, min(canvasSize.width - 20, accumulatedPosition.x + value.translation.width))
+                        let newY = max(40, min(canvasSize.height - 40, accumulatedPosition.y + value.translation.height))
+                        
+                        // Update accumulated position immediately to prevent snapback
+                        accumulatedPosition = CGPoint(x: newX, y: newY)
+                        
+                        // Convert to percentage-based anchorPoint
+                        let anchorPoint = CGPoint(
+                            x: newX / canvasSize.width,
+                            y: newY / canvasSize.height
+                        )
+                        
+                        // Create updated asset and persist
+                        var updatedAsset = asset
+                        updatedAsset.anchorPoint = anchorPoint
+                        updatedAsset.alignment = nil // Clear alignment when user manually positions
+                        
+                        withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                        onUpdate(updatedAsset)
+                            currentDragOffset = .zero
+                    }
+                    },
+                MagnificationGesture(minimumScaleDelta: 0.01)
+                    .onChanged { value in
+                        currentScale = value
                 }
                 .onEnded { value in
-                    print("🎯 DRAG ENDED: Asset \(asset.type.displayName), gestureMode: \(gestureMode), isSelected: \(isSelected)")
-                    print("🎯 DRAG ENDED: Translation: (\(value.translation.width), \(value.translation.height))")
-                    
-                    if gestureMode == .dragging && isSelected {
-                        // Apply final position and reset drag offset
-                        let oldX = asset.anchorPoint?.x ?? 0.5
-                        let oldY = asset.anchorPoint?.y ?? 0.5
-                        let newX = max(0.0, min(1.0, oldX + value.translation.width / canvasSize.width))
-                        let newY = max(0.0, min(1.0, oldY + value.translation.height / canvasSize.height))
-                        
-                        print("🎯 DRAG CALCULATION:")
-                        print("🎯   Canvas size: \(canvasSize)")
-                        print("🎯   Old anchor: (\(oldX), \(oldY))")
-                        print("🎯   Translation pixels: (\(value.translation.width), \(value.translation.height))")
-                        print("🎯   Translation percentage: (\(value.translation.width / canvasSize.width), \(value.translation.height / canvasSize.height))")
-                        print("🎯   New anchor (before clamp): (\(oldX + value.translation.width / canvasSize.width), \(oldY + value.translation.height / canvasSize.height))")
-                        print("🎯   New anchor (final): (\(newX), \(newY))")
+                        // Update accumulated scale with limits
+                        accumulatedScale = max(0.3, min(3.0, accumulatedScale * value))
                         
                         var updatedAsset = asset
-                        updatedAsset.anchorPoint = CGPoint(x: newX, y: newY)
-                        print("🎯 CALLING onUpdate with updated asset...")
-                        onUpdate(updatedAsset)
-                        print("🎯 onUpdate call completed")
+                        updatedAsset.scale = accumulatedScale
                         
-                        dragOffset = .zero
-                        gestureMode = .none
-                        print("🎯 Reset dragOffset and gestureMode")
-                    } else {
-                        print("🎯 DRAG IGNORED: gestureMode=\(gestureMode), isSelected=\(isSelected)")
-                        dragOffset = .zero
-                        gestureMode = .none
+                        withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                            onUpdate(updatedAsset)
+                            currentScale = 1.0
+                        }
                     }
-                }
-        )
-        .simultaneousGesture(
-            MagnificationGesture(minimumScaleDelta: 0.01)
-                .onChanged { value in
-                    // Only allow scaling if element is already selected
-                    if isSelected && (gestureMode == .none || gestureMode == .scaling) {
-                        gestureMode = .scaling
-                        
-                        // Update scale in real-time during magnification
-                        let newScale = max(0.3, min(3.0, asset.scale * value))
-                        var updatedAsset = asset
-                        updatedAsset.scale = newScale
-                        onUpdate(updatedAsset)
-                    }
-                }
-                .onEnded { value in
-                    if gestureMode == .scaling && isSelected {
-                        print("🔍 SCALE COMPLETE: Final scale \(asset.scale)")
-                        gestureMode = .none
-                    } else {
-                        gestureMode = .none
-                    }
-                }
-        )
-        .simultaneousGesture(
+            ),
             RotationGesture(minimumAngleDelta: .degrees(1))
-                .onChanged { value in
-                    // Only allow rotation if element is already selected
-                    if isSelected && (gestureMode == .none || gestureMode == .rotating) {
-                        gestureMode = .rotating
-                        
-                        // Update rotation in real-time during rotation
-                        let newRotation = (asset.rotation + value.degrees).truncatingRemainder(dividingBy: 360)
-                        var updatedAsset = asset
-                        updatedAsset.rotation = newRotation
-                        onUpdate(updatedAsset)
-                    }
+                .onChanged { angle in
+                    currentRotation = angle.degrees
                 }
-                .onEnded { value in
-                    if gestureMode == .rotating && isSelected {
-                        print("🔄 ROTATE COMPLETE: Final rotation \(asset.rotation)°")
-                        gestureMode = .none
-                    } else {
-                        gestureMode = .none
+                .onEnded { angle in
+                    // Update accumulated rotation (normalize to 0-360)
+                    accumulatedRotation = (accumulatedRotation + angle.degrees).truncatingRemainder(dividingBy: 360)
+                    
+                    var updatedAsset = asset
+                    updatedAsset.rotation = accumulatedRotation
+                    
+                    withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                        onUpdate(updatedAsset)
+                        currentRotation = 0.0
                     }
                 }
         )
     }
     
-    // Asset view implementations (same as AlignedAssetView)
+    @ViewBuilder
+    private var assetContentView: some View {
+        switch asset.type {
+        case .titleDistance:
+            titleDistanceView
+        case .stats:
+            statsView
+        case .location:
+            locationView
+        case .route:
+            percentageRouteView
+        case .songList:
+            songListView
+        case .powerSong:
+            powerSongView
+        case .albumArt:
+            albumArtView
+        default:
+            EmptyView()
+        }
+    }
+    
+    // Asset view implementations
     private var titleDistanceView: some View {
         VStack(spacing: 4) {
             if case .titleDistance(let title, let distance, let unit) = asset.content {
@@ -3060,15 +2472,16 @@ struct AlignmentBasedAssetView: View {
     let onUpdate: (CanvasAsset) -> Void
     var onEdit: ((CanvasAsset) -> Void)? = nil
     
-    // Gesture state for interactions
-    @State private var dragOffset: CGSize = .zero
+    // Accumulated state - persists across gestures
+    @State private var accumulatedPosition: CGPoint = .zero
+    @State private var accumulatedScale: Double = 1.0
+    @State private var accumulatedRotation: Double = 0.0
+    @State private var hasBeenDragged: Bool = false // Track if user has manually positioned
+    
+    // Temporary state - only during active gestures
+    @State private var currentDragOffset: CGSize = .zero
     @State private var currentScale: CGFloat = 1.0
     @State private var currentRotation: Double = 0.0
-    @State private var gestureMode: GestureMode = .none
-    
-    enum GestureMode {
-        case none, dragging, scaling, rotating
-    }
     
     // Calculate vertical spacing offset to prevent overlapping
     private var verticalSpacingOffset: CGPoint {
@@ -3090,18 +2503,58 @@ struct AlignmentBasedAssetView: View {
         }
     }
     
+    // Calculate initial position from alignment
+    private var alignmentCenter: CGPoint {
+        switch alignment.swiftUIAlignment {
+        case .topLeading: return CGPoint(x: 0, y: 0)
+        case .top: return CGPoint(x: canvasSize.width / 2, y: 0)
+        case .topTrailing: return CGPoint(x: canvasSize.width, y: 0)
+        case .leading: return CGPoint(x: 0, y: canvasSize.height / 2)
+        case .center: return CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+        case .trailing: return CGPoint(x: canvasSize.width, y: canvasSize.height / 2)
+        case .bottomLeading: return CGPoint(x: 0, y: canvasSize.height)
+        case .bottom: return CGPoint(x: canvasSize.width / 2, y: canvasSize.height)
+        case .bottomTrailing: return CGPoint(x: canvasSize.width, y: canvasSize.height)
+        default: return CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
+        }
+    }
+    
     var body: some View {
+        Group {
+            if hasBeenDragged {
+                // Use absolute positioning when manually dragged
+                assetContentView
+                    .scaleEffect(accumulatedScale * currentScale, anchor: .center)
+                    .rotationEffect(.degrees(accumulatedRotation + currentRotation), anchor: .center)
+                    .position(
+                        x: accumulatedPosition.x + currentDragOffset.width,
+                        y: accumulatedPosition.y + currentDragOffset.height
+                    )
+                    .simultaneousGesture(isSelected ? unifiedSimultaneousGesture : nil)
+                    .onTapGesture {
+                        onSelect()
+                    }
+                    .onTapGesture(count: 2) {
+                        if let onEdit = onEdit {
+                            onEdit(asset)
+                        }
+                    }
+                    .padding(.all, 20)
+            } else {
+                // Use alignment-based positioning initially
         ZStack {
-            // Use overlay with proper SwiftUI alignment
             Rectangle()
                 .fill(Color.clear)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: alignment.swiftUIAlignment) {
                     assetContentView
-                        .scaleEffect(asset.scale * currentScale, anchor: .center)
-                        .rotationEffect(.degrees(asset.rotation + currentRotation), anchor: .center)
-                        .offset(x: dragOffset.width + verticalSpacingOffset.x, 
-                               y: dragOffset.height + verticalSpacingOffset.y)
+                                .scaleEffect(accumulatedScale * currentScale, anchor: .center)
+                                .rotationEffect(.degrees(accumulatedRotation + currentRotation), anchor: .center)
+                                .offset(
+                                    x: currentDragOffset.width + verticalSpacingOffset.x,
+                                    y: currentDragOffset.height + verticalSpacingOffset.y
+                                )
+                                .simultaneousGesture(isSelected ? unifiedSimultaneousGesture : nil)
                         .onTapGesture {
                             onSelect()
                         }
@@ -3110,102 +2563,136 @@ struct AlignmentBasedAssetView: View {
                                 onEdit(asset)
                             }
                         }
-                        .highPriorityGesture(
+                                .padding(.all, 20)
+                        }
+                }
+            }
+        }
+        .onAppear {
+            // Initialize accumulated state from asset
+            if let anchorPoint = asset.anchorPoint {
+                // Use existing anchorPoint if available
+                accumulatedPosition = CGPoint(
+                    x: anchorPoint.x * canvasSize.width,
+                    y: anchorPoint.y * canvasSize.height
+                )
+                hasBeenDragged = true
+            } else {
+                // Use alignment-based position
+                accumulatedPosition = CGPoint(
+                    x: alignmentCenter.x + verticalSpacingOffset.x,
+                    y: alignmentCenter.y + verticalSpacingOffset.y
+                )
+                hasBeenDragged = false
+            }
+            accumulatedScale = asset.scale
+            accumulatedRotation = asset.rotation
+        }
+        .onChange(of: asset.anchorPoint) { _, newAnchorPoint in
+            if let anchorPoint = newAnchorPoint {
+                accumulatedPosition = CGPoint(
+                    x: anchorPoint.x * canvasSize.width,
+                    y: anchorPoint.y * canvasSize.height
+                )
+                hasBeenDragged = true
+            }
+        }
+        .onChange(of: asset.scale) { _, newScale in
+            accumulatedScale = newScale
+        }
+        .onChange(of: asset.rotation) { _, newRotation in
+            accumulatedRotation = newRotation
+        }
+        .onChange(of: canvasSize) { _, _ in
+            // Recalculate position when canvas size changes
+            if let anchorPoint = asset.anchorPoint {
+                accumulatedPosition = CGPoint(
+                    x: anchorPoint.x * canvasSize.width,
+                    y: anchorPoint.y * canvasSize.height
+                )
+            } else {
+                accumulatedPosition = CGPoint(
+                    x: alignmentCenter.x + verticalSpacingOffset.x,
+                    y: alignmentCenter.y + verticalSpacingOffset.y
+                )
+            }
+        }
+    }
+    
+    // MARK: - Gesture Handlers
+    
+    // Unified simultaneous gesture system - allows drag, pinch, and rotate to work together
+    private var unifiedSimultaneousGesture: some Gesture {
+        SimultaneousGesture(
+            SimultaneousGesture(
                             DragGesture(minimumDistance: 1)
                                 .onChanged { value in
-                                    // Only allow dragging if element is already selected
-                                    if isSelected && (gestureMode == .none || gestureMode == .dragging) {
-                                        gestureMode = .dragging
-                                        
-                                        // Update visual position in real-time with drag offset
-                                        dragOffset = value.translation
-                                    }
+                        currentDragOffset = value.translation
                                 }
                                 .onEnded { value in
-                                    if gestureMode == .dragging && isSelected {
-                                        // Apply final position and reset drag offset
-                                        let alignmentCenter = alignment.swiftUIAlignment.asCGPoint(in: canvasSize)
-                                        let currentX = (alignmentCenter.x + verticalSpacingOffset.x) / canvasSize.width
-                                        let currentY = (alignmentCenter.y + verticalSpacingOffset.y) / canvasSize.height
-                                        
-                                        let newX = max(0.0, min(1.0, currentX + value.translation.width / canvasSize.width))
-                                        let newY = max(0.0, min(1.0, currentY + value.translation.height / canvasSize.height))
-                                        
-                                        var updatedAsset = asset
-                                        updatedAsset.anchorPoint = CGPoint(x: newX, y: newY)
-                                        updatedAsset.alignment = nil // Switch to percentage positioning
-                                        print("🎯 ALIGNMENT DRAG: Updating asset \(asset.type.displayName) to position (\(newX), \(newY))")
-                                        onUpdate(updatedAsset)
-                                        print("🎯 ALIGNMENT DRAG: Called onUpdate with new position")
-                                        
-                                        dragOffset = .zero
-                                        gestureMode = .none
-                                        print("🎯 ALIGNMENT DRAG: Reset drag offset and gesture mode")
-                                    } else {
-                                        dragOffset = .zero
-                                        gestureMode = .none
-                                    }
-                                }
+                        // Calculate new position
+                        let basePosition = hasBeenDragged ? accumulatedPosition : CGPoint(
+                            x: alignmentCenter.x + verticalSpacingOffset.x,
+                            y: alignmentCenter.y + verticalSpacingOffset.y
                         )
-                        .simultaneousGesture(
+                        
+                        let newX = max(20, min(canvasSize.width - 20, basePosition.x + value.translation.width))
+                        let newY = max(40, min(canvasSize.height - 40, basePosition.y + value.translation.height))
+                        
+                        // Update accumulated position immediately to prevent snapback
+                        accumulatedPosition = CGPoint(x: newX, y: newY)
+                        hasBeenDragged = true
+                        
+                        // Convert to percentage-based anchorPoint
+                        let anchorPoint = CGPoint(
+                            x: newX / canvasSize.width,
+                            y: newY / canvasSize.height
+                        )
+                        
+                        // Create updated asset and persist
+                                        var updatedAsset = asset
+                        updatedAsset.anchorPoint = anchorPoint
+                        updatedAsset.alignment = nil // Clear alignment when user manually positions
+                        
+                        withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                            onUpdate(updatedAsset)
+                            currentDragOffset = .zero
+                        }
+                    },
                             MagnificationGesture(minimumScaleDelta: 0.01)
                                 .onChanged { value in
-                                    // Only allow scaling if element is already selected
-                                    if isSelected && (gestureMode == .none || gestureMode == .scaling) {
-                                        gestureMode = .scaling
                                         currentScale = value
-                                    }
                                 }
                                 .onEnded { value in
-                                    if gestureMode == .scaling && isSelected {
+                        // Update accumulated scale with limits
+                        accumulatedScale = max(0.3, min(3.0, accumulatedScale * value))
+                        
                                         var updatedAsset = asset
-                                        updatedAsset.scale = max(0.3, min(3.0, asset.scale * value))
-                                        onUpdate(updatedAsset)
+                        updatedAsset.scale = accumulatedScale
                                         
-                                        // Delayed reset to prevent snap-back visual effect
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                            onUpdate(updatedAsset)
                                             currentScale = 1.0
-                                            gestureMode = .none
                                         }
-                                        
-                                        print("🔍 ALIGNMENT SCALE COMPLETE: Updated \(asset.type) scale to \(updatedAsset.scale)")
-                                    } else {
-                                        currentScale = 1.0
-                                        gestureMode = .none
                                     }
-                                }
-                        )
-                        .simultaneousGesture(
+            ),
                             RotationGesture(minimumAngleDelta: .degrees(1))
-                                .onChanged { value in
-                                    // Only allow rotation if element is already selected
-                                    if isSelected && (gestureMode == .none || gestureMode == .rotating) {
-                                        gestureMode = .rotating
-                                        currentRotation = value.degrees
-                                    }
-                                }
-                                .onEnded { value in
-                                    if gestureMode == .rotating && isSelected {
-                                        var updatedAsset = asset
-                                        updatedAsset.rotation = (asset.rotation + value.degrees).truncatingRemainder(dividingBy: 360)
-                                        onUpdate(updatedAsset)
-                                        
-                                        // Delayed reset to prevent snap-back visual effect
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                                            currentRotation = 0
-                                            gestureMode = .none
-                                        }
-                                        
-                                        print("🔄 ALIGNMENT ROTATE COMPLETE: Updated \(asset.type) rotation to \(updatedAsset.rotation)°")
-                                    } else {
-                                        currentRotation = 0
-                                        gestureMode = .none
-                                    }
-                                }
-                        )
-                        .padding(.all, 20) // Padding from edges
+                .onChanged { angle in
+                    currentRotation = angle.degrees
                 }
-        }
+                .onEnded { angle in
+                    // Update accumulated rotation (normalize to 0-360)
+                    accumulatedRotation = (accumulatedRotation + angle.degrees).truncatingRemainder(dividingBy: 360)
+                    
+                                        var updatedAsset = asset
+                    updatedAsset.rotation = accumulatedRotation
+                    
+                    withAnimation(.interactiveSpring(response: 0.2, dampingFraction: 0.9)) {
+                        onUpdate(updatedAsset)
+                        currentRotation = 0.0
+                    }
+                }
+        )
     }
     
     @ViewBuilder
@@ -3909,5 +3396,5 @@ struct RunStackCardView: View {
 
 #Preview {
     RunCardStackView(selectedRunId: .constant(nil))
-        .environmentObject(FirebaseAuthService.shared)
+        .environmentObject(AuthViewModel.shared)
 }

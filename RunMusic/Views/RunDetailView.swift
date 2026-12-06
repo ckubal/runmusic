@@ -48,7 +48,7 @@ struct RunDetailView: View {
     @State private var exportedScreenshot: UIImage?
     @State private var showExportSheet = false
     @State private var originalRunSettings: LayoutSpecificSettings?
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
+    @EnvironmentObject private var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
     init(run: RunActivity) {
@@ -179,7 +179,7 @@ struct RunDetailView: View {
         }
         .sheet(isPresented: $showSpotifyImportGuide) {
             SpotifyImportGuideView()
-                .environmentObject(firebaseAuth)
+                .environmentObject(authViewModel)
         }
         .sheet(isPresented: $showExportSheet) {
             if let image = exportedScreenshot {
@@ -441,7 +441,7 @@ struct RunDetailView: View {
                 
                 // Spotify Connection Prompt for Track Selection
                 if !spotifyService.isAuthenticated && (run.spotifyTracks?.isEmpty != false) {
-                    SpotifyConnectionBanner(context: .trackSelection)
+                    SpotifyConnectionBanner(context: .generalMusic)
                 }
                 
                 // Animated songs toggle
@@ -510,7 +510,7 @@ struct RunDetailView: View {
                     
                     // Spotify Connection Prompt for Album Art
                     if !spotifyService.isAuthenticated && (run.spotifyTracks?.isEmpty != false) {
-                        SpotifyConnectionBanner(context: .albumArt)
+                        SpotifyConnectionBanner(context: .generalMusic)
                     }
                     
                     // Album Art Section
@@ -1789,7 +1789,7 @@ struct RunDetailView: View {
     // MARK: - Sign-In Prompts
     
     private func handleSaveAction() {
-        if firebaseAuth.isAuthenticated {
+        if authViewModel.isAuthenticated {
             saveRunEdits()
         } else {
             // Check if this is first customization or user has multiple runs
@@ -1800,7 +1800,7 @@ struct RunDetailView: View {
     }
     
     private func handleShareAction(for layout: ShareableCardLayoutType) {
-        if firebaseAuth.isAuthenticated {
+        if authViewModel.isAuthenticated {
             generateShareableImage(for: layout)
         } else if hasSignificantCustomizations() {
             pendingSaveAction = { generateShareableImage(for: layout) }
@@ -1820,7 +1820,7 @@ struct RunDetailView: View {
     
     private func executeWithCloudSync(_ action: @escaping () -> Void) {
         action()
-        if firebaseAuth.isAuthenticated {
+        if authViewModel.isAuthenticated {
             Task {
                 await userPreferences.saveRunToFirebase(run)
             }
@@ -1889,7 +1889,7 @@ struct RunDetailView: View {
         userPreferences.saveRun(run)
         
         // Save to Firebase if authenticated
-        if firebaseAuth.isAuthenticated {
+        if authViewModel.isAuthenticated {
             Task {
                 await userPreferences.saveRunToFirebase(run)
             }
@@ -1898,7 +1898,7 @@ struct RunDetailView: View {
         // Show save confirmation
         let alert = UIAlertController(
             title: "Saved",
-            message: firebaseAuth.isAuthenticated ? 
+            message: authViewModel.isAuthenticated ? 
                 "Your \(currentLayoutType.displayName) layout has been saved to the cloud." :
                 "Your \(currentLayoutType.displayName) layout has been saved locally.",
             preferredStyle: .alert

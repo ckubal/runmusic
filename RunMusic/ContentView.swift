@@ -3,7 +3,6 @@ import UserNotifications
 
 struct ContentView: View {
     @EnvironmentObject private var authViewModel: AuthViewModel
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService // Legacy service for transition
     @StateObject private var stravaService = StravaService.shared
     @StateObject private var spotifyService = SpotifyService.shared
     @StateObject private var pushNotificationService = PushNotificationService.shared
@@ -17,7 +16,7 @@ struct ContentView: View {
                 // Once user has connected Strava, show their runs immediately
                 // Google/Apple auth is optional and can be prompted later
                 RunCardStackView(selectedRunId: $selectedRunId)
-            } else if firebaseAuth.isAuthenticated {
+            } else if authViewModel.isAuthenticated {
                 // User has Firebase auth but Strava needs reconnection
                 // Show main app with reconnection prompts instead of full login screen
                 RunCardStackView(selectedRunId: $selectedRunId)
@@ -33,8 +32,8 @@ struct ContentView: View {
             NSLog("📍 Strava authenticated: %@", stravaService.isAuthenticated ? "true" : "false")
             print("🎵 Spotify authenticated: \(spotifyService.isAuthenticated)")
             NSLog("🎵 Spotify authenticated: %@", spotifyService.isAuthenticated ? "true" : "false")
-            print("🔥 Firebase authenticated: \(firebaseAuth.isAuthenticated)")
-            NSLog("🔥 Firebase authenticated: %@", firebaseAuth.isAuthenticated ? "true" : "false")
+            print("🔥 Firebase authenticated: \(authViewModel.isAuthenticated)")
+            NSLog("🔥 Firebase authenticated: %@", authViewModel.isAuthenticated ? "true" : "false")
             
             // Set up notification handling
             setupNotificationHandling()

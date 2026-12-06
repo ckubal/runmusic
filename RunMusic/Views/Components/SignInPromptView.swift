@@ -6,8 +6,7 @@ struct SignInPromptView: View {
     let onDismiss: () -> Void
     let onContinueWithoutSignIn: (() -> Void)?
     
-    @EnvironmentObject private var firebaseAuth: FirebaseAuthService
-    @StateObject private var authViewModel = AuthViewModel()
+    @EnvironmentObject private var authViewModel: AuthViewModel
     @Environment(\.colorScheme) var colorScheme
     
     var body: some View {
@@ -33,14 +32,14 @@ struct SignInPromptView: View {
                 // Google Sign-In Button
                 Button {
                     Task {
-                        await firebaseAuth.signInWithGoogle()
-                        if firebaseAuth.isAuthenticated {
+                        await authViewModel.signInWithGoogle()
+                        if authViewModel.isAuthenticated {
                             onSignIn()
                         }
                     }
                 } label: {
                     HStack {
-                        if firebaseAuth.isLoading {
+                        if authViewModel.isLoading {
                             ProgressView()
                                 .scaleEffect(0.8)
                                 .tint(colorScheme == .dark ? .white : .black)
@@ -54,7 +53,7 @@ struct SignInPromptView: View {
                         
                         Spacer()
                         
-                        Text(firebaseAuth.isLoading ? "signing in..." : "Sign in with Google")
+                        Text(authViewModel.isLoading ? "signing in..." : "Sign in with Google")
                             .font(.system(size: 19, weight: .semibold))
                             .foregroundColor(colorScheme == .dark ? .white : .black)
                         
@@ -66,7 +65,7 @@ struct SignInPromptView: View {
                 .background(colorScheme == .dark ? Color(.systemGray6) : Color.white)
                 .cornerRadius(8)
                 .shadow(color: Color.black.opacity(0.1), radius: 4, x: 0, y: 2)
-                .disabled(firebaseAuth.isLoading)
+                .disabled(authViewModel.isLoading)
                 
                 // Apple Sign-In Button
                 Button {
@@ -113,7 +112,7 @@ struct SignInPromptView: View {
                     }
                 }
                 
-                if let errorMessage = firebaseAuth.errorMessage {
+                if let errorMessage = authViewModel.errorMessage {
                     Text(errorMessage)
                         .foregroundColor(.red)
                         .font(.caption)
